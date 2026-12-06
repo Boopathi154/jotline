@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "JotLine",
+  "version": "0.1.0",
+  "description": "Highlight text and jot notes on any webpage.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "css": ["highlight.css"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
