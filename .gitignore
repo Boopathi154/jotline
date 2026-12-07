@@ -1,0 +1,17 @@
+# Maven & Java build output
+backend/target/
+*.class
+*.jar
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Local secrets
+application-local.properties
+.env
+
+# Frontend (Phase 3)
+web/node_modules/
+web/dist/
