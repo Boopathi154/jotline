@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JotLine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #141419;
+      color: #e8e8ee;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #141419;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 12px 14px;
+    }
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .brand {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .count {
+      font-size: 12px;
+      color: #9e9eb0;
+    }
+    .page-title {
+      font-size: 12px;
+      color: #a6a6b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 10px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+    button.btn {
+      flex: 1;
+      background: #23232d;
+      color: #f0f0f5;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn:hover:not(:disabled) { background: #2e2e3b; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    main {
+      padding: 12px 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .empty {
+      text-align: center;
+      color: #8f8fa3;
+      padding: 36px 12px;
+    }
+    .card {
+      background: #1d1d25;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 4px solid #fdd835;
+      border-radius: 7px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #c2c2d4;
+    }
+    .pill.orphan {
+      background: rgba(255, 152, 0, 0.18);
+      color: #ffb74d;
+    }
+    .card-delete {
+      background: transparent;
+      border: none;
+      color: #9e9eb0;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+    .card-delete:hover {
+      color: #ef5350;
+      background: rgba(239, 83, 80, 0.12);
+    }
+    .quote {
+      color: #f4f4f8;
+      cursor: pointer;
+      word-break: break-word;
+    }
+    .quote:hover { text-decoration: underline; }
+    .note-input {
+      width: 100%;
+      min-height: 46px;
+      resize: vertical;
+      background: #141419;
+      color: #e6e6ee;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .note-input:focus {
+      outline: none;
+      border-color: #64b5f6;
+    }
+    .note-status {
+      font-size: 11px;
+      color: #81c784;
+      min-height: 14px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top-row">
+      <span class="brand">JotLine</span>
+      <span class="count" id="count">0 items</span>
+    </div>
+    <div class="page-title" id="page-title">Loading page...</div>
+    <div class="actions">
+      <button class="btn" id="rescan-btn">Re-scan page</button>
+      <button class="btn" id="copy-md-btn">Copy Markdown</button>
+    </div>
+  </header>
+  <main id="list"></main>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

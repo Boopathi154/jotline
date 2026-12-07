@@ -2,14 +2,12 @@
   const PAGE_KEY = window.location.origin + window.location.pathname;
   const MODE_KEY = "__jl_mode__";
 
-  // Translucent backgrounds adapt to both light and dark pages; solid lines stay crisp for underline mode
   const PALETTE = {
     yellow: { swatch: "#fdd835", bg: "rgba(255, 213, 79, 0.32)", line: "#fbc02d" },
     green:  { swatch: "#66bb6a", bg: "rgba(76, 175, 80, 0.34)",  line: "#4caf50" },
     blue:   { swatch: "#42a5f5", bg: "rgba(66, 165, 245, 0.34)", line: "#42a5f5" }
   };
 
-  // Keeps highlights saved from your first test working seamlessly
   const LEGACY_COLORS = {
     "#fff176": "yellow",
     "#a5d6a7": "green",
@@ -18,7 +16,7 @@
 
   let activeRange = null;
   let activeHighlightId = null;
-  let currentStyle = "highlight"; // "highlight" | "underline"
+  let currentStyle = "highlight";
 
   function resolveColor(colorKey) {
     const key = LEGACY_COLORS[colorKey] || colorKey;
@@ -281,6 +279,27 @@
     }
   }
 
+  function unwrapHighlight(id) {
+    document
+      .querySelectorAll(`mark.jl-highlight[data-jl-id="${id}"]`)
+      .forEach((mark) => {
+        const parent = mark.parentNode;
+        while (mark.firstChild) {
+          parent.insertBefore(mark.firstChild, mark);
+        }
+        mark.remove();
+        parent.normalize();
+      });
+  }
+
+  function getMountedIds() {
+    const ids = new Set();
+    document.querySelectorAll("mark.jl-highlight[data-jl-id]").forEach((el) => {
+      ids.add(el.dataset.jlId);
+    });
+    return Array.from(ids);
+  }
+
   // --- 4. Create, restore, and delete highlights ---
   async function createHighlight(colorKey) {
     if (!activeRange) return;
@@ -295,7 +314,7 @@
     wrapRange(activeRange, id, colorKey, style);
 
     const list = await loadHighlights();
-    list.push({ id, color: colorKey, style, ...anchor, createdAt: Date.now() });
+    list.push({ id, color: colorKey, style, note: "", ...anchor, createdAt: Date.now() });
     await saveHighlights(list);
 
     window.getSelection().removeAllRanges();
@@ -315,6 +334,10 @@
   }
 
   function restoreOne(item) {
+    if (document.querySelector(`mark.jl-highlight[data-jl-id="${item.id}"]`)) {
+      return;
+    }
+
     const { entries, fullText } = buildTextIndex();
     const contextualQuery = item.prefix + item.text + item.suffix;
     const contextualIdx = fullText.indexOf(contextualQuery);
@@ -342,23 +365,48 @@
   }
 
   async function deleteHighlight(id) {
-    document
-      .querySelectorAll(`mark.jl-highlight[data-jl-id="${id}"]`)
-      .forEach((mark) => {
-        const parent = mark.parentNode;
-        while (mark.firstChild) {
-          parent.insertBefore(mark.firstChild, mark);
-        }
-        mark.remove();
-        parent.normalize();
-      });
-
+    unwrapHighlight(id);
     const list = await loadHighlights();
     await saveHighlights(list.filter((item) => item.id !== id));
     hideToolbar();
   }
 
-  // --- 5. Page event listeners ---
+  // --- 5. Side Panel message handlers ---
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type === "GET_MOUNTED_IDS") {
+      sendResponse({ mountedIds: getMountedIds() });
+      return;
+    }
+
+    if (msg.type === "RESCAN_HIGHLIGHTS") {
+      restoreAllHighlights().then(() => {
+        sendResponse({ mountedIds: getMountedIds() });
+      });
+      return true;
+    }
+
+    if (msg.type === "SCROLL_TO_HIGHLIGHT") {
+      const marks = document.querySelectorAll(`mark.jl-highlight[data-jl-id="${msg.id}"]`);
+      if (!marks.length) {
+        sendResponse({ found: false });
+        return;
+      }
+      marks[0].scrollIntoView({ behavior: "smooth", block: "center" });
+      marks.forEach((m) => m.style.setProperty("outline", "2px solid #ffffff", "important"));
+      setTimeout(() => {
+        marks.forEach((m) => m.style.removeProperty("outline"));
+      }, 900);
+      sendResponse({ found: true });
+      return;
+    }
+
+    if (msg.type === "UNWRAP_HIGHLIGHT") {
+      unwrapHighlight(msg.id);
+      sendResponse({ ok: true });
+    }
+  });
+
+  // --- 6. Page event listeners ---
   document.addEventListener("mouseup", (e) => {
     if (e.target.closest("#jl-toolbar-host")) return;
 
