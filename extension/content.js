@@ -2,6 +2,7 @@
   const MODE_KEY = "__jl_mode__";
   const PALETTE_KEY = "__jl_palette__";
   const LAST_COLOR_KEY = "__jl_last_color__";
+  const PAGES_META_KEY = "__jl_pages_meta__";
 
   const DEFAULT_PALETTE = ["#fdd835", "#66bb6a", "#42a5f5"];
   const LEGACY_HEX = {
@@ -14,10 +15,10 @@
   };
 
   let palette = [...DEFAULT_PALETTE];
-  let currentStyle = "highlight"; // "highlight" | "underline"
+  let currentStyle = "highlight";
   let lastColor = DEFAULT_PALETTE[0];
 
-  let toolbarMode = "create"; // "create" | "edit"
+  let toolbarMode = "create";
   let activeRange = null;
   let activeHighlightId = null;
   let activeHighlightStyle = "highlight";
@@ -54,7 +55,23 @@
 
   async function saveHighlights(list, pageKey = getPageKey()) {
     if (!isContextValid()) return;
-    await chrome.storage.local.set({ [pageKey]: list });
+    const metaData = await chrome.storage.local.get(PAGES_META_KEY);
+    const pagesMeta = metaData[PAGES_META_KEY] || {};
+
+    if (list.length > 0) {
+      pagesMeta[pageKey] = {
+        title: document.title || pageKey,
+        url: window.location.href,
+        updatedAt: Date.now()
+      };
+    } else {
+      delete pagesMeta[pageKey];
+    }
+
+    await chrome.storage.local.set({
+      [pageKey]: list,
+      [PAGES_META_KEY]: pagesMeta
+    });
   }
 
   async function loadPreferences() {
@@ -75,7 +92,7 @@
     updateModeButton();
   }
 
-  // --- 2. Lazily mounted Shadow DOM toolbar (avoids React hydration #418) ---
+  // --- 2. Lazily mounted Shadow DOM toolbar ---
   const host = document.createElement("div");
   host.id = "jl-toolbar-host";
 
@@ -439,7 +456,15 @@
     wrapRange(activeRange, id, hex, style);
 
     const list = await loadHighlights();
-    list.push({ id, color: hex, style, note: "", ...anchor, createdAt: Date.now() });
+    list.push({
+      id,
+      color: hex,
+      style,
+      note: "",
+      tags: [],
+      ...anchor,
+      createdAt: Date.now()
+    });
     await saveHighlights(list);
 
     window.getSelection().removeAllRanges();
@@ -561,6 +586,18 @@
     if (msg.type === "UNWRAP_HIGHLIGHT") {
       unwrapHighlight(msg.id);
       sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "CONTEXT_MENU_HIGHLIGHT") {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim()) {
+        activeRange = sel.getRangeAt(0).cloneRange();
+        activeHighlightId = null;
+        createHighlight(lastColor).then(() => sendResponse({ ok: true }));
+        return true;
+      }
+      sendResponse({ ok: false });
     }
   });
 
@@ -583,7 +620,7 @@
     }
   });
 
-  // --- 6. Page interaction listeners (capture phase for stubborn sites) ---
+  // --- 6. Page interaction listeners ---
   document.addEventListener(
     "mouseup",
     (e) => {
@@ -619,7 +656,6 @@
         activeRange = null;
         positionToolbar(mark.getBoundingClientRect(), "edit");
 
-        // Scrolls the Side Panel to this note ONLY if the Side Panel is currently open
         if (isContextValid()) {
           chrome.runtime
             .sendMessage({ type: "FOCUS_HIGHLIGHT_IN_PANEL", id: activeHighlightId })
@@ -633,7 +669,6 @@
     true
   );
 
-  // Instant highlight/underline shortcut: Alt + Q
   document.addEventListener(
     "keydown",
     (e) => {
