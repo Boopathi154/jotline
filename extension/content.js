@@ -29,6 +29,12 @@
     return window.location.origin + window.location.pathname;
   }
 
+  function getPageFavicon() {
+    const iconEl = document.querySelector('link[rel~="icon"], link[rel="apple-touch-icon"]');
+    if (iconEl && iconEl.href) return iconEl.href;
+    return `${window.location.origin}/favicon.ico`;
+  }
+
   function isContextValid() {
     return Boolean(chrome.runtime && chrome.runtime.id);
   }
@@ -62,6 +68,7 @@
       pagesMeta[pageKey] = {
         title: document.title || pageKey,
         url: window.location.href,
+        favicon: pagesMeta[pageKey]?.favicon || getPageFavicon(),
         updatedAt: Date.now()
       };
     } else {
@@ -430,6 +437,22 @@
     }
   }
 
+  function unwrapAllHighlights() {
+    isMutatingDom = true;
+    try {
+      document.querySelectorAll("mark.jl-highlight").forEach((mark) => {
+        const parent = mark.parentNode;
+        while (mark.firstChild) {
+          parent.insertBefore(mark.firstChild, mark);
+        }
+        mark.remove();
+        parent.normalize();
+      });
+    } finally {
+      isMutatingDom = false;
+    }
+  }
+
   function getMountedIds() {
     const ids = new Set();
     document.querySelectorAll("mark.jl-highlight[data-jl-id]").forEach((el) => {
@@ -585,6 +608,13 @@
 
     if (msg.type === "UNWRAP_HIGHLIGHT") {
       unwrapHighlight(msg.id);
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.type === "UNWRAP_ALL_HIGHLIGHTS") {
+      unwrapAllHighlights();
+      hideToolbar();
       sendResponse({ ok: true });
       return;
     }

@@ -26,15 +26,43 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 8px;
+      gap: 8px;
     }
     .brand {
       font-size: 15px;
       font-weight: 700;
       letter-spacing: 0.2px;
     }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .count {
       font-size: 12px;
       color: #9e9eb0;
+    }
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #1c1c24;
+      color: #c2c2d4;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .icon-btn:hover {
+      background: #282834;
+      color: #ffffff;
+    }
+    .icon-btn.active {
+      background: #2c2c38;
+      border-color: #fdd835;
+      color: #fdd835;
     }
     .tabs {
       display: flex;
@@ -62,16 +90,15 @@
     }
     .settings-box {
       background: #1c1c24;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 6px;
-      padding: 6px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 7px;
+      padding: 8px 10px;
       margin-bottom: 9px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
     }
-    .palette-row,
-    .toggle-row {
+    .palette-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -124,13 +151,42 @@
       font-size: 11px;
       color: #a6a6b8;
       cursor: pointer;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      padding-top: 5px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding-top: 7px;
     }
     .toggle-label input {
       accent-color: #fdd835;
       cursor: pointer;
     }
+    .backup-section {
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding-top: 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .backup-row {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-sm {
+      flex: 1;
+      background: #252531;
+      color: #e8e8ee;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #303040; }
+    .backup-status {
+      font-size: 11px;
+      color: #81c784;
+      min-height: 14px;
+    }
+    .backup-status.is-error { color: #ef5350; }
     .page-title {
       font-size: 12px;
       color: #a6a6b8;
@@ -297,12 +353,23 @@
       color: #9e9eb0;
       font-size: 12px;
       cursor: pointer;
-      padding: 2px 4px;
+      padding: 2px 5px;
       border-radius: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .card-delete:hover {
       color: #ef5350;
       background: rgba(239, 83, 80, 0.12);
+    }
+    .card-delete.confirming {
+      background: #d32f2f;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .card-delete.confirming:hover {
+      background: #b71c1c;
+      color: #ffffff;
     }
     .quote {
       color: #f4f4f8;
@@ -392,6 +459,36 @@
       align-items: flex-start;
       gap: 8px;
     }
+    .page-title-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .page-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      object-fit: contain;
+      flex-shrink: 0;
+      margin-top: 1px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .page-icon-fallback {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      background: #2c2c38;
+      color: #fdd835;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .page-link {
       color: #f4f4f8;
       font-weight: 600;
@@ -414,7 +511,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-   .page-preview {
+    .page-preview {
       font-size: 12px;
       color: #c8c8d8;
       border-left: 3px solid #fdd835;
@@ -438,7 +535,10 @@
   <header>
     <div class="top-row">
       <span class="brand">JotLine</span>
-      <span class="count" id="count">0 items</span>
+      <div class="top-right">
+        <span class="count" id="count">0 items</span>
+        <button class="icon-btn" id="settings-btn" title="Settings & Backup" aria-expanded="false">⚙</button>
+      </div>
     </div>
 
     <div class="tabs">
@@ -446,7 +546,7 @@
       <button class="tab-btn" id="tab-all">All Pages</button>
     </div>
 
-    <div class="settings-box">
+    <div class="settings-box hidden" id="settings-box">
       <div class="palette-row">
         <div class="palette-left">
           <span>Colours</span>
@@ -459,10 +559,20 @@
           <button class="reset-btn" id="reset-colors-btn" title="Reset colours to default">Reset</button>
         </div>
       </div>
+
       <label class="toggle-label">
         <span>Show in right-click menu</span>
         <input type="checkbox" id="context-menu-toggle" checked />
       </label>
+
+      <div class="backup-section">
+        <div class="backup-row">
+          <button class="btn-sm" id="export-json-btn">Export JSON</button>
+          <button class="btn-sm" id="import-json-btn">Import JSON</button>
+          <input type="file" id="import-file-input" accept="application/json,.json" class="hidden" />
+        </div>
+        <div class="backup-status hidden" id="backup-status"></div>
+      </div>
     </div>
 
     <div id="page-controls">

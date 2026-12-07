@@ -14,6 +14,8 @@ const LEGACY_HEX = {
 
 const listEl = document.getElementById("list");
 const countEl = document.getElementById("count");
+const settingsBtn = document.getElementById("settings-btn");
+const settingsBox = document.getElementById("settings-box");
 const tabPageBtn = document.getElementById("tab-page");
 const tabAllBtn = document.getElementById("tab-all");
 const pageControls = document.getElementById("page-controls");
@@ -23,6 +25,11 @@ const rescanBtn = document.getElementById("rescan-btn");
 const copyMdBtn = document.getElementById("copy-md-btn");
 const resetColorsBtn = document.getElementById("reset-colors-btn");
 const contextMenuToggle = document.getElementById("context-menu-toggle");
+const exportJsonBtn = document.getElementById("export-json-btn");
+const importJsonBtn = document.getElementById("import-json-btn");
+const importFileInput = document.getElementById("import-file-input");
+const backupStatusEl = document.getElementById("backup-status");
+
 const colorInputs = [
   document.getElementById("color-0"),
   document.getElementById("color-1"),
@@ -46,13 +53,11 @@ let currentItems = [];
 let mountedSet = null;
 let ignorePageStorageChange = false;
 
-// Page filter state
 let pageSearch = "";
 let filterStyle = "all";
 let filterTag = "all";
 let filterColor = "all";
 
-// All-pages filter state
 let allSearch = "";
 let allTagFilter = "all";
 let allPagesCache = [];
@@ -81,6 +86,14 @@ function getPageKey(rawUrl) {
   }
 }
 
+function getFallbackFaviconUrl(pageKey) {
+  try {
+    return `${new URL(pageKey).origin}/favicon.ico`;
+  } catch {
+    return "";
+  }
+}
+
 function isPageFilterActive() {
   return Boolean(
     pageSearch.trim() ||
@@ -90,7 +103,24 @@ function isPageFilterActive() {
   );
 }
 
-// --- 1. Settings (palette + context menu toggle) ---
+// --- 1. Settings drawer, palette, context menu, and JSON backup ---
+settingsBtn.addEventListener("click", () => {
+  const isOpen = settingsBox.classList.toggle("hidden") === false;
+  settingsBtn.classList.toggle("active", isOpen);
+  settingsBtn.setAttribute("aria-expanded", String(isOpen));
+});
+
+let backupStatusTimer = null;
+function showBackupStatus(message, isError = false) {
+  clearTimeout(backupStatusTimer);
+  backupStatusEl.textContent = message;
+  backupStatusEl.classList.toggle("is-error", isError);
+  backupStatusEl.classList.remove("hidden");
+  backupStatusTimer = setTimeout(() => {
+    backupStatusEl.classList.add("hidden");
+  }, 3500);
+}
+
 async function loadSettings() {
   const data = await chrome.storage.local.get([PALETTE_KEY, CONTEXT_MENU_KEY]);
   if (Array.isArray(data[PALETTE_KEY]) && data[PALETTE_KEY].length === 3) {
@@ -129,6 +159,126 @@ contextMenuToggle.addEventListener("change", () => {
   chrome.storage.local.set({ [CONTEXT_MENU_KEY]: contextMenuToggle.checked });
 });
 
+exportJsonBtn.addEventListener("click", async () => {
+  const allData = await chrome.storage.local.get(null);
+  const payload = {
+    app: "JotLine",
+    version: "0.4.1",
+    exportedAt: new Date().toISOString(),
+    data: allData
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const dateStamp = new Date().toISOString().slice(0, 10);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `jotline-backup-${dateStamp}.json`;
+  link.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showBackupStatus("Backup exported.");
+});
+
+importJsonBtn.addEventListener("click", () => {
+  importFileInput.click();
+});
+
+importFileInput.addEventListener("change", async () => {
+  const file = importFileInput.files?.[0];
+  importFileInput.value = "";
+  if (!file) return;
+
+  try {
+    const rawText = await file.text();
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Invalid JSON file.");
+    }
+
+    const incoming =
+      parsed.app === "JotLine" && parsed.data && typeof parsed.data === "object"
+        ? parsed.data
+        : parsed;
+
+    const incomingKeys = Object.keys(incoming);
+    const looksValid = incomingKeys.some(
+      (k) => k.startsWith("http://") || k.startsWith("https://") || k.startsWith("__jl_")
+    );
+    if (!looksValid) {
+      throw new Error("This file does not look like a JotLine backup.");
+    }
+
+    const existing = await chrome.storage.local.get(null);
+    const toWrite = {};
+    let importedPages = 0;
+    let addedHighlights = 0;
+
+    // Merge highlights per page without creating duplicates
+    incomingKeys.forEach((key) => {
+      if (!key.startsWith("http://") && !key.startsWith("https://")) return;
+      if (!Array.isArray(incoming[key])) return;
+
+      const currentList = Array.isArray(existing[key]) ? existing[key] : [];
+      const seenIds = new Set(currentList.map((item) => item.id));
+      const merged = [...currentList];
+      let pageAdded = 0;
+
+      incoming[key].forEach((item) => {
+        if (!item || typeof item !== "object" || !item.id || !item.text) return;
+        if (seenIds.has(item.id)) return;
+        seenIds.add(item.id);
+        merged.push(item);
+        pageAdded += 1;
+      });
+
+      if (pageAdded > 0) {
+        toWrite[key] = merged;
+        importedPages += 1;
+        addedHighlights += pageAdded;
+      }
+    });
+
+    // Merge page metadata (titles, URLs, favicons)
+    if (incoming[PAGES_META_KEY] && typeof incoming[PAGES_META_KEY] === "object") {
+      toWrite[PAGES_META_KEY] = {
+        ...incoming[PAGES_META_KEY],
+        ...(existing[PAGES_META_KEY] || {})
+      };
+    }
+
+    // Restore palette and context-menu preference if present
+    if (Array.isArray(incoming[PALETTE_KEY]) && incoming[PALETTE_KEY].length === 3) {
+      toWrite[PALETTE_KEY] = incoming[PALETTE_KEY].map(normalizeHex);
+    }
+    if (typeof incoming[CONTEXT_MENU_KEY] === "boolean") {
+      toWrite[CONTEXT_MENU_KEY] = incoming[CONTEXT_MENU_KEY];
+    }
+
+    if (Object.keys(toWrite).length > 0) {
+      await chrome.storage.local.set(toWrite);
+      await loadSettings();
+      if (activeTab?.id) {
+        chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
+      }
+      if (activeView === "all") {
+        refreshAllPages();
+      } else {
+        refreshPagePanel();
+      }
+    }
+
+    if (addedHighlights > 0) {
+      showBackupStatus(`Imported ${addedHighlights} items across ${importedPages} pages.`);
+    } else {
+      showBackupStatus("All items in this backup already exist.");
+    }
+  } catch (err) {
+    showBackupStatus(err.message || "Failed to import JSON.", true);
+  }
+});
+
 // --- 2. View switching ---
 function setActiveView(view) {
   activeView = view;
@@ -161,11 +311,14 @@ async function backfillPageMeta(pageKey, tab, items) {
   if (!items.length || !tab?.url) return;
   const data = await chrome.storage.local.get(PAGES_META_KEY);
   const meta = data[PAGES_META_KEY] || {};
-  if (!meta[pageKey] || !meta[pageKey].title) {
+  const existing = meta[pageKey];
+
+  if (!existing || !existing.title || (!existing.favicon && tab.favIconUrl)) {
     meta[pageKey] = {
-      title: tab.title || pageKey,
-      url: tab.url,
-      updatedAt: items[items.length - 1]?.createdAt || Date.now()
+      title: tab.title || existing?.title || pageKey,
+      url: tab.url || existing?.url || pageKey,
+      favicon: tab.favIconUrl || existing?.favicon || getFallbackFaviconUrl(pageKey),
+      updatedAt: existing?.updatedAt || items[items.length - 1]?.createdAt || Date.now()
     };
     await chrome.storage.local.set({ [PAGES_META_KEY]: meta });
   }
@@ -359,12 +512,10 @@ function renderPageList() {
         .catch(() => {});
     });
 
-    // Tags section
     const tagsBox = document.createElement("div");
     tagsBox.className = "tags-box";
     renderTagChips(tagsBox, item);
 
-    // Note section
     const noteInput = document.createElement("textarea");
     noteInput.className = "note-input";
     noteInput.placeholder = "Jot a note...";
@@ -556,7 +707,6 @@ function focusCardInPanel(id) {
   }, 40);
 }
 
-// Page filter event listeners
 pageSearchInput.addEventListener("input", () => {
   pageSearch = pageSearchInput.value;
   renderPageList();
@@ -624,6 +774,29 @@ copyMdBtn.addEventListener("click", async () => {
 });
 
 // --- 4. All Pages library view ---
+function createFaviconBadge(page) {
+  const cleanHost = page.pageKey.replace(/^https?:\/\/(www\.)?/, "");
+  const fallbackLetter = (page.title || cleanHost).trim().charAt(0).toUpperCase() || "?";
+
+  const makeFallback = () => {
+    const span = document.createElement("span");
+    span.className = "page-icon-fallback";
+    span.textContent = fallbackLetter;
+    return span;
+  };
+
+  if (!page.favicon) return makeFallback();
+
+  const img = document.createElement("img");
+  img.className = "page-icon";
+  img.src = page.favicon;
+  img.alt = "";
+  img.addEventListener("error", () => {
+    img.replaceWith(makeFallback());
+  });
+  return img;
+}
+
 async function refreshAllPages() {
   const allData = await chrome.storage.local.get(null);
   const pagesMeta = allData[PAGES_META_KEY] || {};
@@ -650,6 +823,7 @@ async function refreshAllPages() {
       pageKey: key,
       title: meta.title || key,
       url: meta.url || key,
+      favicon: meta.favicon || getFallbackFaviconUrl(key),
       updatedAt: latestTs,
       items: value,
       tags: Array.from(pageTags).sort()
@@ -694,6 +868,15 @@ async function clearEntirePage(pageKey) {
 
   await chrome.storage.local.remove(pageKey);
   await chrome.storage.local.set({ [PAGES_META_KEY]: pagesMeta });
+
+  // Unwrap highlights on any currently open tab showing this page
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  tabs.forEach((t) => {
+    if (t.url && getPageKey(t.url) === pageKey) {
+      chrome.tabs.sendMessage(t.id, { type: "UNWRAP_ALL_HIGHLIGHTS" }).catch(() => {});
+    }
+  });
+
   refreshAllPages();
 }
 
@@ -735,19 +918,43 @@ function renderAllPagesList() {
     const head = document.createElement("div");
     head.className = "page-card-head";
 
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "page-title-wrap";
+
+    const iconEl = createFaviconBadge(page);
+
     const titleBtn = document.createElement("button");
     titleBtn.className = "page-link";
     titleBtn.textContent = page.title;
     titleBtn.title = "Open page";
     titleBtn.addEventListener("click", () => openOrFocusPage(page));
 
+    titleWrap.append(iconEl, titleBtn);
+
+    // Two-click guard (3-second window) before wiping an entire page
     const delBtn = document.createElement("button");
     delBtn.className = "card-delete";
     delBtn.textContent = "Remove";
     delBtn.title = "Delete all highlights on this page";
-    delBtn.addEventListener("click", () => clearEntirePage(page.pageKey));
 
-    head.append(titleBtn, delBtn);
+    let confirmTimer = null;
+    delBtn.addEventListener("click", () => {
+      if (delBtn.dataset.confirming === "true") {
+        clearTimeout(confirmTimer);
+        clearEntirePage(page.pageKey);
+        return;
+      }
+      delBtn.dataset.confirming = "true";
+      delBtn.textContent = "Confirm?";
+      delBtn.classList.add("confirming");
+      confirmTimer = setTimeout(() => {
+        delBtn.dataset.confirming = "false";
+        delBtn.textContent = "Remove";
+        delBtn.classList.remove("confirming");
+      }, 3000);
+    });
+
+    head.append(titleWrap, delBtn);
 
     const urlEl = document.createElement("div");
     urlEl.className = "page-url";
@@ -755,7 +962,6 @@ function renderAllPagesList() {
 
     card.append(head, urlEl);
 
-    // Show up to 2 matching (or latest) quote previews
     const matchingQuotes = q
       ? page.items.filter((item) =>
           `${item.text || ""} ${item.note || ""} ${(item.tags || []).join(" ")}`
