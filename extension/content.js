@@ -1,54 +1,83 @@
 (() => {
-  const PAGE_KEY = window.location.origin + window.location.pathname;
   const MODE_KEY = "__jl_mode__";
+  const PALETTE_KEY = "__jl_palette__";
+  const LAST_COLOR_KEY = "__jl_last_color__";
 
-  const PALETTE = {
-    yellow: { swatch: "#fdd835", bg: "rgba(255, 213, 79, 0.32)", line: "#fbc02d" },
-    green:  { swatch: "#66bb6a", bg: "rgba(76, 175, 80, 0.34)",  line: "#4caf50" },
-    blue:   { swatch: "#42a5f5", bg: "rgba(66, 165, 245, 0.34)", line: "#42a5f5" }
+  const DEFAULT_PALETTE = ["#fdd835", "#66bb6a", "#42a5f5"];
+  const LEGACY_HEX = {
+    yellow: "#fdd835",
+    green: "#66bb6a",
+    blue: "#42a5f5",
+    "#fff176": "#fdd835",
+    "#a5d6a7": "#66bb6a",
+    "#90caf9": "#42a5f5"
   };
 
-  const LEGACY_COLORS = {
-    "#fff176": "yellow",
-    "#a5d6a7": "green",
-    "#90caf9": "blue"
-  };
+  let palette = [...DEFAULT_PALETTE];
+  let currentStyle = "highlight"; // "highlight" | "underline"
+  let lastColor = DEFAULT_PALETTE[0];
 
+  let toolbarMode = "create"; // "create" | "edit"
   let activeRange = null;
   let activeHighlightId = null;
-  let currentStyle = "highlight";
+  let activeHighlightStyle = "highlight";
+  let isMutatingDom = false;
+  let lastPageKey = getPageKey();
 
-  function resolveColor(colorKey) {
-    const key = LEGACY_COLORS[colorKey] || colorKey;
-    return PALETTE[key] || PALETTE.yellow;
+  function getPageKey() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  function isContextValid() {
+    return Boolean(chrome.runtime && chrome.runtime.id);
+  }
+
+  function normalizeHex(color) {
+    const mapped = LEGACY_HEX[color] || color;
+    return /^#[0-9a-fA-F]{6}$/.test(mapped) ? mapped : palette[0] || DEFAULT_PALETTE[0];
+  }
+
+  function hexToRgba(hex, alpha = 0.34) {
+    const clean = normalizeHex(hex).slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
   // --- 1. Local storage helpers ---
-  async function loadHighlights() {
-    const data = await chrome.storage.local.get(PAGE_KEY);
-    return data[PAGE_KEY] || [];
+  async function loadHighlights(pageKey = getPageKey()) {
+    if (!isContextValid()) return [];
+    const data = await chrome.storage.local.get(pageKey);
+    return data[pageKey] || [];
   }
 
-  async function saveHighlights(list) {
-    await chrome.storage.local.set({ [PAGE_KEY]: list });
+  async function saveHighlights(list, pageKey = getPageKey()) {
+    if (!isContextValid()) return;
+    await chrome.storage.local.set({ [pageKey]: list });
   }
 
-  async function loadMode() {
-    const data = await chrome.storage.local.get(MODE_KEY);
+  async function loadPreferences() {
+    if (!isContextValid()) return;
+    const data = await chrome.storage.local.get([MODE_KEY, PALETTE_KEY, LAST_COLOR_KEY]);
+    if (Array.isArray(data[PALETTE_KEY]) && data[PALETTE_KEY].length === 3) {
+      palette = data[PALETTE_KEY].map(normalizeHex);
+    }
     if (data[MODE_KEY] === "underline" || data[MODE_KEY] === "highlight") {
       currentStyle = data[MODE_KEY];
-      updateModeButton();
     }
+    if (data[LAST_COLOR_KEY]) {
+      lastColor = normalizeHex(data[LAST_COLOR_KEY]);
+    } else {
+      lastColor = palette[0];
+    }
+    renderSwatches();
+    updateModeButton();
   }
 
-  async function saveMode(mode) {
-    await chrome.storage.local.set({ [MODE_KEY]: mode });
-  }
-
-  // --- 2. Isolated Shadow DOM toolbar ---
+  // --- 2. Lazily mounted Shadow DOM toolbar (avoids React hydration #418) ---
   const host = document.createElement("div");
   host.id = "jl-toolbar-host";
-  document.documentElement.appendChild(host);
 
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML = `
@@ -60,14 +89,14 @@
         gap: 6px;
         padding: 6px 8px;
         background: #1e1e24;
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 8px;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
         transform: translateX(-50%);
         z-index: 2147483647;
-        font-family: system-ui, sans-serif;
+        font-family: system-ui, -apple-system, sans-serif;
       }
-      .create-group {
+      .swatch-group {
         display: flex;
         align-items: center;
         gap: 6px;
@@ -76,16 +105,17 @@
         width: 20px;
         height: 20px;
         border-radius: 50%;
-        border: 2px solid rgba(255, 255, 255, 0.8);
+        border: 2px solid rgba(255, 255, 255, 0.85);
         cursor: pointer;
         padding: 0;
+        transition: transform 0.1s ease;
       }
-      .swatch:hover { transform: scale(1.12); }
+      .swatch:hover { transform: scale(1.14); }
       .divider {
         width: 1px;
         height: 18px;
         background: rgba(255, 255, 255, 0.2);
-        margin: 0 2px;
+        margin: 0 1px;
       }
       .mode-btn {
         background: rgba(255, 255, 255, 0.1);
@@ -109,7 +139,7 @@
         color: #fff;
         border: none;
         border-radius: 5px;
-        padding: 4px 10px;
+        padding: 4px 9px;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
@@ -118,42 +148,68 @@
       .hidden { display: none; }
     </style>
     <div class="toolbar" id="toolbar">
-      <div class="create-group" id="create-group">
-        <div id="color-group" style="display:flex; gap:6px;"></div>
-        <div class="divider"></div>
-        <button class="mode-btn" id="mode-btn" title="Switch between Highlight and Underline">Highlight</button>
-      </div>
+      <div class="swatch-group" id="color-group"></div>
+      <div class="divider"></div>
+      <button class="mode-btn" id="mode-btn" title="Switch between Highlight and Underline">Highlight</button>
+      <div class="divider hidden" id="edit-divider"></div>
       <button class="delete-btn hidden" id="delete-btn">Delete</button>
     </div>
   `;
 
   const toolbar = shadow.getElementById("toolbar");
-  const createGroup = shadow.getElementById("create-group");
   const colorGroup = shadow.getElementById("color-group");
   const modeBtn = shadow.getElementById("mode-btn");
+  const editDivider = shadow.getElementById("edit-divider");
   const deleteBtn = shadow.getElementById("delete-btn");
 
+  function ensureToolbarMounted() {
+    const root = document.body || document.documentElement;
+    if (!root || host.isConnected) return;
+    isMutatingDom = true;
+    try {
+      root.appendChild(host);
+    } finally {
+      isMutatingDom = false;
+    }
+  }
+
+  function renderSwatches() {
+    colorGroup.innerHTML = "";
+    palette.forEach((hex) => {
+      const btn = document.createElement("button");
+      btn.className = "swatch";
+      btn.style.backgroundColor = hex;
+      btn.title = hex;
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => {
+        if (toolbarMode === "edit" && activeHighlightId) {
+          updateHighlight(activeHighlightId, { color: hex });
+        } else {
+          createHighlight(hex);
+        }
+      });
+      colorGroup.appendChild(btn);
+    });
+  }
+
   function updateModeButton() {
-    const isUnderline = currentStyle === "underline";
+    const styleToShow = toolbarMode === "edit" ? activeHighlightStyle : currentStyle;
+    const isUnderline = styleToShow === "underline";
     modeBtn.textContent = isUnderline ? "Underline" : "Highlight";
     modeBtn.classList.toggle("is-underline", isUnderline);
   }
 
-  Object.entries(PALETTE).forEach(([colorKey, paletteItem]) => {
-    const btn = document.createElement("button");
-    btn.className = "swatch";
-    btn.style.backgroundColor = paletteItem.swatch;
-    btn.title = colorKey;
-    btn.addEventListener("mousedown", (e) => e.preventDefault());
-    btn.addEventListener("click", () => createHighlight(colorKey));
-    colorGroup.appendChild(btn);
-  });
-
   modeBtn.addEventListener("mousedown", (e) => e.preventDefault());
   modeBtn.addEventListener("click", () => {
-    currentStyle = currentStyle === "highlight" ? "underline" : "highlight";
-    updateModeButton();
-    saveMode(currentStyle);
+    if (toolbarMode === "edit" && activeHighlightId) {
+      activeHighlightStyle = activeHighlightStyle === "highlight" ? "underline" : "highlight";
+      updateModeButton();
+      updateHighlight(activeHighlightId, { style: activeHighlightStyle });
+    } else {
+      currentStyle = currentStyle === "highlight" ? "underline" : "highlight";
+      updateModeButton();
+      if (isContextValid()) chrome.storage.local.set({ [MODE_KEY]: currentStyle });
+    }
   });
 
   deleteBtn.addEventListener("mousedown", (e) => e.preventDefault());
@@ -162,11 +218,34 @@
   });
 
   function positionToolbar(rect, mode) {
-    createGroup.style.display = mode === "create" ? "flex" : "none";
-    deleteBtn.classList.toggle("hidden", mode !== "delete");
-    toolbar.style.left = `${rect.left + rect.width / 2}px`;
-    toolbar.style.top = `${Math.max(8, rect.top - 44)}px`;
+    ensureToolbarMounted();
+    toolbarMode = mode;
+    const isEdit = mode === "edit";
+    editDivider.classList.toggle("hidden", !isEdit);
+    deleteBtn.classList.toggle("hidden", !isEdit);
+    updateModeButton();
+
+    toolbar.style.visibility = "hidden";
     toolbar.style.display = "flex";
+
+    const margin = 8;
+    const halfW = (toolbar.offsetWidth || 180) / 2;
+    const toolbarH = toolbar.offsetHeight || 36;
+
+    const rawX = rect.left + rect.width / 2;
+    const clampedX = Math.min(
+      Math.max(rawX, halfW + margin),
+      Math.max(halfW + margin, window.innerWidth - halfW - margin)
+    );
+
+    const topY =
+      rect.top - toolbarH - 8 >= margin
+        ? rect.top - toolbarH - 8
+        : Math.min(rect.bottom + 8, window.innerHeight - toolbarH - margin);
+
+    toolbar.style.left = `${clampedX}px`;
+    toolbar.style.top = `${Math.max(margin, topY)}px`;
+    toolbar.style.visibility = "visible";
   }
 
   function hideToolbar() {
@@ -175,7 +254,7 @@
     activeHighlightId = null;
   }
 
-  // --- 3. DOM text indexing and wrapping ---
+  // --- 3. DOM text indexing, styling, and wrapping ---
   function isIgnoredNode(node) {
     const parent = node.parentElement;
     if (!parent || parent.closest("#jl-toolbar-host")) return true;
@@ -183,6 +262,7 @@
   }
 
   function buildTextIndex() {
+    if (!document.body) return { entries: [], fullText: "" };
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const entries = [];
     let fullText = "";
@@ -244,52 +324,93 @@
     };
   }
 
-  function wrapRange(range, id, colorKey, style = "highlight") {
+  function applyMarkVisuals(mark, rawColor, style = "highlight") {
+    const hex = normalizeHex(rawColor);
+    mark.dataset.jlColor = hex;
+    mark.dataset.jlStyle = style;
+    mark.style.setProperty("--jl-accent", hex);
+    mark.style.setProperty("color", "inherit", "important");
+
+    if (style === "underline") {
+      mark.classList.add("jl-underline");
+      mark.style.setProperty("background-color", "transparent", "important");
+      mark.style.setProperty("border-bottom", `2.5px solid ${hex}`, "important");
+      mark.style.setProperty("border-radius", "0", "important");
+      mark.style.setProperty("padding", "0", "important");
+    } else {
+      mark.classList.remove("jl-underline");
+      mark.style.setProperty("background-color", hexToRgba(hex, 0.34), "important");
+      mark.style.setProperty("border-bottom", "none", "important");
+      mark.style.setProperty("border-radius", "3px", "important");
+      mark.style.setProperty("padding", "0 1px", "important");
+    }
+  }
+
+  function syncNoteIndicators(list) {
+    isMutatingDom = true;
+    try {
+      document.querySelectorAll("mark.jl-highlight[data-jl-has-note]").forEach((el) => {
+        el.removeAttribute("data-jl-has-note");
+        el.removeAttribute("title");
+      });
+
+      list.forEach((item) => {
+        if (!item.note || !item.note.trim()) return;
+        const marks = document.querySelectorAll(`mark.jl-highlight[data-jl-id="${item.id}"]`);
+        if (!marks.length) return;
+        const lastMark = marks[marks.length - 1];
+        lastMark.setAttribute("data-jl-has-note", "true");
+        lastMark.title = `Note: ${item.note.trim()}`;
+      });
+    } finally {
+      isMutatingDom = false;
+    }
+  }
+
+  function wrapRange(range, id, rawColor, style = "highlight") {
     const textNodes = getTextNodesInRange(range);
     const { startContainer, startOffset, endContainer, endOffset } = range;
-    const paletteItem = resolveColor(colorKey);
 
-    for (let node of textNodes) {
-      if (node === endContainer && endOffset < node.length) {
-        node.splitText(endOffset);
+    isMutatingDom = true;
+    try {
+      for (let node of textNodes) {
+        if (node === endContainer && endOffset < node.length) {
+          node.splitText(endOffset);
+        }
+        if (node === startContainer && startOffset > 0) {
+          node = node.splitText(startOffset);
+        }
+        if (!node.nodeValue.trim() && node.nodeValue.includes("\n")) continue;
+
+        const mark = document.createElement("mark");
+        mark.className = "jl-highlight";
+        mark.dataset.jlId = id;
+        applyMarkVisuals(mark, rawColor, style);
+
+        node.parentNode.insertBefore(mark, node);
+        mark.appendChild(node);
       }
-      if (node === startContainer && startOffset > 0) {
-        node = node.splitText(startOffset);
-      }
-      if (!node.nodeValue.trim() && node.nodeValue.includes("\n")) continue;
-
-      const mark = document.createElement("mark");
-      mark.className = "jl-highlight";
-      mark.dataset.jlId = id;
-      mark.style.setProperty("color", "inherit", "important");
-
-      if (style === "underline") {
-        mark.classList.add("jl-underline");
-        mark.style.setProperty("background-color", "transparent", "important");
-        mark.style.setProperty("border-bottom", `2.5px solid ${paletteItem.line}`, "important");
-        mark.style.setProperty("border-radius", "0", "important");
-        mark.style.setProperty("padding", "0", "important");
-      } else {
-        mark.style.setProperty("background-color", paletteItem.bg, "important");
-        mark.style.setProperty("border-bottom", "none", "important");
-      }
-
-      node.parentNode.insertBefore(mark, node);
-      mark.appendChild(node);
+    } finally {
+      isMutatingDom = false;
     }
   }
 
   function unwrapHighlight(id) {
-    document
-      .querySelectorAll(`mark.jl-highlight[data-jl-id="${id}"]`)
-      .forEach((mark) => {
-        const parent = mark.parentNode;
-        while (mark.firstChild) {
-          parent.insertBefore(mark.firstChild, mark);
-        }
-        mark.remove();
-        parent.normalize();
-      });
+    isMutatingDom = true;
+    try {
+      document
+        .querySelectorAll(`mark.jl-highlight[data-jl-id="${id}"]`)
+        .forEach((mark) => {
+          const parent = mark.parentNode;
+          while (mark.firstChild) {
+            parent.insertBefore(mark.firstChild, mark);
+          }
+          mark.remove();
+          parent.normalize();
+        });
+    } finally {
+      isMutatingDom = false;
+    }
   }
 
   function getMountedIds() {
@@ -300,25 +421,60 @@
     return Array.from(ids);
   }
 
-  // --- 4. Create, restore, and delete highlights ---
-  async function createHighlight(colorKey) {
+  // --- 4. Create, update, restore, and delete highlights ---
+  async function createHighlight(rawColor) {
     if (!activeRange) return;
     const anchor = extractAnchor(activeRange);
     if (!anchor || !anchor.text.trim()) return;
+
+    const hex = normalizeHex(rawColor);
+    const style = currentStyle;
+    lastColor = hex;
+    if (isContextValid()) chrome.storage.local.set({ [LAST_COLOR_KEY]: hex });
 
     const id = crypto.randomUUID
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-    const style = currentStyle;
-    wrapRange(activeRange, id, colorKey, style);
+    wrapRange(activeRange, id, hex, style);
 
     const list = await loadHighlights();
-    list.push({ id, color: colorKey, style, note: "", ...anchor, createdAt: Date.now() });
+    list.push({ id, color: hex, style, note: "", ...anchor, createdAt: Date.now() });
     await saveHighlights(list);
 
     window.getSelection().removeAllRanges();
     hideToolbar();
+  }
+
+  async function updateHighlight(id, changes) {
+    const list = await loadHighlights();
+    let updatedItem = null;
+    const updatedList = list.map((item) => {
+      if (item.id !== id) return item;
+      updatedItem = { ...item, ...changes };
+      return updatedItem;
+    });
+
+    if (!updatedItem) return;
+
+    isMutatingDom = true;
+    try {
+      document
+        .querySelectorAll(`mark.jl-highlight[data-jl-id="${id}"]`)
+        .forEach((mark) => {
+          applyMarkVisuals(mark, updatedItem.color, updatedItem.style || "highlight");
+        });
+    } finally {
+      isMutatingDom = false;
+    }
+
+    if (changes.color) {
+      lastColor = normalizeHex(changes.color);
+      if (isContextValid()) chrome.storage.local.set({ [LAST_COLOR_KEY]: lastColor });
+    }
+
+    syncNoteIndicators(updatedList);
+    await saveHighlights(updatedList);
   }
 
   function findDomPosition(entries, targetOffset, isEnd) {
@@ -339,12 +495,12 @@
     }
 
     const { entries, fullText } = buildTextIndex();
-    const contextualQuery = item.prefix + item.text + item.suffix;
+    const contextualQuery = (item.prefix || "") + item.text + (item.suffix || "");
     const contextualIdx = fullText.indexOf(contextualQuery);
 
     let matchStart =
       contextualIdx !== -1
-        ? contextualIdx + item.prefix.length
+        ? contextualIdx + (item.prefix || "").length
         : fullText.indexOf(item.text);
 
     if (matchStart === -1) return;
@@ -361,7 +517,9 @@
 
   async function restoreAllHighlights() {
     const list = await loadHighlights();
+    if (!list.length) return;
     list.forEach(restoreOne);
+    syncNoteIndicators(list);
   }
 
   async function deleteHighlight(id) {
@@ -371,7 +529,7 @@
     hideToolbar();
   }
 
-  // --- 5. Side Panel message handlers ---
+  // --- 5. Messaging & live storage sync ---
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.type === "GET_MOUNTED_IDS") {
       sendResponse({ mountedIds: getMountedIds() });
@@ -406,40 +564,130 @@
     }
   });
 
-  // --- 6. Page event listeners ---
-  document.addEventListener("mouseup", (e) => {
-    if (e.target.closest("#jl-toolbar-host")) return;
-
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.toString().trim()) {
-      if (!e.target.closest("mark.jl-highlight")) hideToolbar();
-      return;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes[PALETTE_KEY]?.newValue) {
+      palette = changes[PALETTE_KEY].newValue.map(normalizeHex);
+      renderSwatches();
     }
-
-    const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    if (!rect.width && !rect.height) return;
-
-    activeRange = range.cloneRange();
-    activeHighlightId = null;
-    positionToolbar(rect, "create");
+    if (changes[MODE_KEY]?.newValue) {
+      currentStyle = changes[MODE_KEY].newValue;
+      updateModeButton();
+    }
+    if (changes[LAST_COLOR_KEY]?.newValue) {
+      lastColor = normalizeHex(changes[LAST_COLOR_KEY].newValue);
+    }
+    const key = getPageKey();
+    if (changes[key]?.newValue) {
+      syncNoteIndicators(changes[key].newValue);
+    }
   });
 
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("#jl-toolbar-host")) return;
+  // --- 6. Page interaction listeners (capture phase for stubborn sites) ---
+  document.addEventListener(
+    "mouseup",
+    (e) => {
+      if (e.target === host || e.target?.closest?.("#jl-toolbar-host")) return;
 
-    const mark = e.target.closest("mark.jl-highlight");
-    const sel = window.getSelection();
-    if (mark && (!sel || sel.isCollapsed)) {
-      activeHighlightId = mark.dataset.jlId;
-      activeRange = null;
-      positionToolbar(mark.getBoundingClientRect(), "delete");
-      return;
-    }
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.toString().trim()) {
+        if (!e.target?.closest?.("mark.jl-highlight")) hideToolbar();
+        return;
+      }
 
-    if (!sel || sel.isCollapsed) hideToolbar();
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+
+      activeRange = range.cloneRange();
+      activeHighlightId = null;
+      positionToolbar(rect, "create");
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (e.target === host || e.target?.closest?.("#jl-toolbar-host")) return;
+
+      const mark = e.target?.closest?.("mark.jl-highlight");
+      const sel = window.getSelection();
+      if (mark && (!sel || sel.isCollapsed)) {
+        activeHighlightId = mark.dataset.jlId;
+        activeHighlightStyle = mark.dataset.jlStyle || "highlight";
+        activeRange = null;
+        positionToolbar(mark.getBoundingClientRect(), "edit");
+
+        // Scrolls the Side Panel to this note ONLY if the Side Panel is currently open
+        if (isContextValid()) {
+          chrome.runtime
+            .sendMessage({ type: "FOCUS_HIGHLIGHT_IN_PANEL", id: activeHighlightId })
+            .catch(() => {});
+        }
+        return;
+      }
+
+      if (!sel || sel.isCollapsed) hideToolbar();
+    },
+    true
+  );
+
+  // Instant highlight/underline shortcut: Alt + Q
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== "KeyQ") return;
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) {
+        return;
+      }
+
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      activeRange = sel.getRangeAt(0).cloneRange();
+      activeHighlightId = null;
+      createHighlight(lastColor);
+    },
+    true
+  );
+
+  // --- 7. Auto-restore for lazy-loaded pages and SPA route changes ---
+  let restoreTimer = null;
+  function scheduleRestore() {
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => {
+      const currentKey = getPageKey();
+      if (currentKey !== lastPageKey) {
+        lastPageKey = currentKey;
+        hideToolbar();
+      }
+      restoreAllHighlights();
+    }, 450);
+  }
+
+  function startObserver() {
+    if (!document.body) return;
+    const observer = new MutationObserver((mutations) => {
+      if (isMutatingDom) return;
+      const hasAddedNodes = mutations.some(
+        (m) => m.addedNodes.length > 0 && m.target !== host
+      );
+      if (hasAddedNodes) scheduleRestore();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  window.addEventListener("popstate", scheduleRestore);
+  window.addEventListener("hashchange", scheduleRestore);
+
+  loadPreferences().then(() => {
+    setTimeout(() => {
+      restoreAllHighlights();
+      startObserver();
+    }, 300);
   });
-
-  loadMode();
-  restoreAllHighlights();
 })();

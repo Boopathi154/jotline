@@ -1,14 +1,24 @@
 {
   "manifest_version": 3,
   "name": "JotLine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Highlight text and jot notes on any webpage.",
   "permissions": ["storage", "sidePanel", "tabs"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open JotLine Side Panel"
+    "default_title": "Open JotLine Side Panel",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "side_panel": {
     "default_path": "sidepanel.html"

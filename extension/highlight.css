@@ -10,11 +10,20 @@ mark.jl-highlight.jl-underline {
   background-color: transparent;
   border-radius: 0;
   padding: 0;
-  border-bottom-width: 2.5px;
-  border-bottom-style: solid;
 }
 
 mark.jl-highlight:hover {
   filter: brightness(1.12);
 }
 
+mark.jl-highlight[data-jl-has-note="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  vertical-align: super;
+  border-radius: 50%;
+  background-color: var(--jl-accent, #fdd835);
+  box-shadow: 0 0 0 1.2px rgba(0, 0, 0, 0.55);
+}

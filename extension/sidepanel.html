@@ -25,7 +25,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     .brand {
       font-size: 15px;
@@ -44,6 +44,56 @@
       text-overflow: ellipsis;
       margin-bottom: 10px;
     }
+    .palette-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #1c1c24;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 6px 9px;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .palette-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: #a6a6b8;
+    }
+    .color-picker {
+      width: 22px;
+      height: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 50%;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-picker::-webkit-color-swatch { border: none; border-radius: 50%; }
+    .palette-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .shortcut-hint {
+      font-size: 10px;
+      color: #8f8fa3;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .reset-btn {
+      background: transparent;
+      border: none;
+      color: #9e9eb0;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .reset-btn:hover { color: #ffffff; text-decoration: underline; }
     .actions {
       display: flex;
       gap: 8px;
@@ -81,6 +131,10 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      transition: box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .card.is-focused {
+      box-shadow: 0 0 0 2px #ffffff;
     }
     .card-meta {
       display: flex;
@@ -157,6 +211,18 @@
       <span class="count" id="count">0 items</span>
     </div>
     <div class="page-title" id="page-title">Loading page...</div>
+    <div class="palette-row">
+      <div class="palette-left">
+        <span>Colours</span>
+        <input type="color" class="color-picker" id="color-0" title="Edit colour 1" />
+        <input type="color" class="color-picker" id="color-1" title="Edit colour 2" />
+        <input type="color" class="color-picker" id="color-2" title="Edit colour 3" />
+      </div>
+      <div class="palette-right">
+        <span class="shortcut-hint" title="Select text and press Alt+Q for instant highlight">Alt+Q</span>
+        <button class="reset-btn" id="reset-colors-btn" title="Reset colours to default">Reset</button>
+      </div>
+    </div>
     <div class="actions">
       <button class="btn" id="rescan-btn">Re-scan page</button>
       <button class="btn" id="copy-md-btn">Copy Markdown</button>
