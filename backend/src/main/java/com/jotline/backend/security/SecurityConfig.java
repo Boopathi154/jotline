@@ -62,11 +62,11 @@ public class SecurityConfig {
                 "chrome-extension://*",
                 "http://localhost:*",
                 "http://127.0.0.1:*",
-                "https://*.netlify.app"
+                "https://jotline-app.netlify.app/"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        config.setAllowCredentials(false);
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
