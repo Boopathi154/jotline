@@ -7,5 +7,6 @@ import java.util.Optional;
 
 public interface PageRepository extends JpaRepository<Page, Long> {
     Optional<Page> findByUserIdAndPageKey(Long userId, String pageKey);
+    Optional<Page> findByIdAndUserId(Long id, Long userId);
     List<Page> findByUserIdOrderByUpdatedAtDesc(Long userId);
 }
