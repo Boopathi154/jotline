@@ -1,3 +1,5 @@
+importScripts("api.js");
+
 const CONTEXT_MENU_ID = "jl-highlight-selection";
 const CONTEXT_MENU_KEY = "__jl_context_menu__";
 
@@ -38,4 +40,43 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   chrome.tabs
     .sendMessage(tab.id, { type: "CONTEXT_MENU_HIGHLIGHT" })
     .catch(() => {});
+});
+
+// Relay cloud sync requests from content.js so webpages never fetch localhost directly
+async function handleSyncMessage(message) {
+  const auth = await JotLineAPI.getAuth();
+  if (!auth?.token) {
+    return { ok: false, skipped: true };
+  }
+
+  switch (message.type) {
+    case "JL_SYNC_CREATE": {
+      const data = await JotLineAPI.createHighlight(message.payload);
+      return { ok: true, data };
+    }
+    case "JL_SYNC_UPDATE": {
+      const data = await JotLineAPI.updateHighlight(message.id, message.patch);
+      return { ok: true, data };
+    }
+    case "JL_SYNC_DELETE": {
+      await JotLineAPI.deleteHighlight(message.id);
+      return { ok: true };
+    }
+    case "JL_SYNC_FETCH_PAGE": {
+      const data = await JotLineAPI.getHighlights({ pageKey: message.pageKey });
+      return { ok: true, data };
+    }
+    default:
+      return { ok: false, error: "Unknown sync action" };
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (!message?.type?.startsWith("JL_SYNC_")) return;
+
+  handleSyncMessage(message)
+    .then((result) => sendResponse(result))
+    .catch((err) => sendResponse({ ok: false, error: err.message }));
+
+  return true; // keeps the async response channel open in Manifest V3
 });

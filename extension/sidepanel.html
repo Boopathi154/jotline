@@ -36,12 +36,38 @@
     .top-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     .count {
       font-size: 12px;
       color: #9e9eb0;
     }
+    .cloud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 8px;
+      background: #1c1c24;
+      color: #c2c2d4;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cloud-pill:hover {
+      background: #282834;
+      color: #ffffff;
+    }
+    .cloud-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #78788a;
+    }
+    .cloud-pill.is-online .cloud-dot { background: #66bb6a; }
+    .cloud-pill.is-offline .cloud-dot { background: #ffb74d; }
     .icon-btn {
       width: 26px;
       height: 26px;
@@ -92,12 +118,59 @@
       background: #1c1c24;
       border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 7px;
-      padding: 8px 10px;
+      padding: 9px 10px;
       margin-bottom: 9px;
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
+    .auth-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .auth-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #c8c8d8;
+    }
+    .auth-input {
+      width: 100%;
+      background: #141419;
+      color: #f0f0f5;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+    .auth-input:focus {
+      outline: none;
+      border-color: #64b5f6;
+    }
+    .auth-user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: #c8c8d8;
+    }
+    .auth-email-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+      color: #f4f4f8;
+    }
+    .auth-status {
+      font-size: 11px;
+      color: #81c784;
+      min-height: 14px;
+    }
+    .auth-status.is-error { color: #ef5350; }
     .palette-row {
       display: flex;
       align-items: center;
@@ -175,12 +248,19 @@
       color: #e8e8ee;
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 5px;
-      padding: 4px 8px;
+      padding: 5px 8px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-sm:hover { background: #303040; }
+    .btn-sm:hover:not(:disabled) { background: #303040; }
+    .btn-sm:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm.is-primary {
+      background: #fdd835;
+      color: #141419;
+      border-color: #fdd835;
+    }
+    .btn-sm.is-primary:hover:not(:disabled) { background: #ffee58; }
     .backup-status {
       font-size: 11px;
       color: #81c784;
@@ -537,6 +617,10 @@
       <span class="brand">JotLine</span>
       <div class="top-right">
         <span class="count" id="count">0 items</span>
+        <button class="cloud-pill" id="cloud-pill" title="Cloud Sync & Account">
+          <span class="cloud-dot"></span>
+          <span id="cloud-pill-label">Sign in</span>
+        </button>
         <button class="icon-btn" id="settings-btn" title="Settings & Backup" aria-expanded="false">⚙</button>
       </div>
     </div>
@@ -547,6 +631,35 @@
     </div>
 
     <div class="settings-box hidden" id="settings-box">
+      <div class="auth-section">
+        <div class="auth-title">Cloud Sync</div>
+
+        <div id="auth-signed-out">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <input type="email" class="auth-input" id="auth-email" placeholder="Email" autocomplete="email" />
+            <input type="password" class="auth-input" id="auth-password" placeholder="Password (min 6 chars)" autocomplete="current-password" />
+            <div class="backup-row">
+              <button class="btn-sm is-primary" id="login-btn">Sign In</button>
+              <button class="btn-sm" id="register-btn">Sign Up</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="auth-signed-in" class="hidden">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="auth-user-row">
+              <span class="auth-email-text" id="auth-user-email"></span>
+            </div>
+            <div class="backup-row">
+              <button class="btn-sm is-primary" id="sync-now-btn">Sync Now</button>
+              <button class="btn-sm" id="logout-btn">Sign Out</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-status hidden" id="auth-status"></div>
+      </div>
+
       <div class="palette-row">
         <div class="palette-left">
           <span>Colours</span>
@@ -613,6 +726,7 @@
   </header>
 
   <main id="list"></main>
+  <script src="api.js"></script>
   <script src="sidepanel.js"></script>
 </body>
 </html>

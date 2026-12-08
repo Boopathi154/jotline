@@ -24,6 +24,7 @@
   let activeHighlightStyle = "highlight";
   let isMutatingDom = false;
   let lastPageKey = getPageKey();
+  const fetchedPageKeys = new Set();
 
   function getPageKey() {
     return window.location.origin + window.location.pathname;
@@ -41,7 +42,9 @@
 
   function normalizeHex(color) {
     const mapped = LEGACY_HEX[color] || color;
-    return /^#[0-9a-fA-F]{6}$/.test(mapped) ? mapped : palette[0] || DEFAULT_PALETTE[0];
+    return /^#[0-9a-fA-F]{6}$/.test(mapped)
+      ? mapped.toLowerCase()
+      : palette[0] || DEFAULT_PALETTE[0];
   }
 
   function hexToRgba(hex, alpha = 0.34) {
@@ -52,7 +55,12 @@
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
-  // --- 1. Local storage helpers ---
+  // --- 1. Local storage & background cloud sync helpers ---
+  function sendCloudSync(message) {
+    if (!isContextValid()) return Promise.resolve({ ok: false, skipped: true });
+    return chrome.runtime.sendMessage(message).catch(() => ({ ok: false, skipped: true }));
+  }
+
   async function loadHighlights(pageKey = getPageKey()) {
     if (!isContextValid()) return [];
     const data = await chrome.storage.local.get(pageKey);
@@ -79,6 +87,54 @@
       [pageKey]: list,
       [PAGES_META_KEY]: pagesMeta
     });
+  }
+
+  async function syncPageFromCloud(pageKey = getPageKey()) {
+    if (!isContextValid() || fetchedPageKeys.has(pageKey)) return;
+    fetchedPageKeys.add(pageKey);
+
+    const res = await sendCloudSync({ type: "JL_SYNC_FETCH_PAGE", pageKey });
+    if (!res?.ok || !Array.isArray(res.data) || !res.data.length) return;
+    if (pageKey !== getPageKey()) return;
+
+    const localList = await loadHighlights(pageKey);
+    const mergedMap = new Map(localList.map((item) => [item.id, item]));
+    let changed = false;
+
+    res.data.forEach((h) => {
+      const parsedTs = h.createdAt ? Date.parse(h.createdAt) : Date.now();
+      const mapped = {
+        id: h.id,
+        text: h.text,
+        prefix: h.prefix || "",
+        suffix: h.suffix || "",
+        color: normalizeHex(h.color),
+        style: h.style === "underline" ? "underline" : "highlight",
+        note: h.note || "",
+        tags: Array.isArray(h.tags) ? h.tags : [],
+        createdAt: Number.isNaN(parsedTs) ? Date.now() : parsedTs
+      };
+
+      const existing = mergedMap.get(h.id);
+      if (
+        !existing ||
+        existing.color !== mapped.color ||
+        existing.style !== mapped.style ||
+        existing.note !== mapped.note ||
+        JSON.stringify(existing.tags || []) !== JSON.stringify(mapped.tags)
+      ) {
+        mergedMap.set(h.id, mapped);
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      const mergedList = Array.from(mergedMap.values()).sort(
+        (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+      );
+      await saveHighlights(mergedList, pageKey);
+      restoreAllHighlights();
+    }
   }
 
   async function loadPreferences() {
@@ -469,6 +525,7 @@
 
     const hex = normalizeHex(rawColor);
     const style = currentStyle;
+    const pageKey = getPageKey();
     lastColor = hex;
     if (isContextValid()) chrome.storage.local.set({ [LAST_COLOR_KEY]: hex });
 
@@ -478,7 +535,7 @@
 
     wrapRange(activeRange, id, hex, style);
 
-    const list = await loadHighlights();
+    const list = await loadHighlights(pageKey);
     list.push({
       id,
       color: hex,
@@ -488,18 +545,41 @@
       ...anchor,
       createdAt: Date.now()
     });
-    await saveHighlights(list);
+    await saveHighlights(list, pageKey);
 
     window.getSelection().removeAllRanges();
     hideToolbar();
+
+    sendCloudSync({
+      type: "JL_SYNC_CREATE",
+      payload: {
+        id,
+        pageKey,
+        url: window.location.href,
+        title: document.title || pageKey,
+        faviconUrl: getPageFavicon(),
+        text: anchor.text,
+        prefix: anchor.prefix,
+        suffix: anchor.suffix,
+        color: hex,
+        style,
+        note: "",
+        tags: []
+      }
+    });
   }
 
   async function updateHighlight(id, changes) {
+    const normalizedChanges = {
+      ...changes,
+      ...(changes.color ? { color: normalizeHex(changes.color) } : {})
+    };
+
     const list = await loadHighlights();
     let updatedItem = null;
     const updatedList = list.map((item) => {
       if (item.id !== id) return item;
-      updatedItem = { ...item, ...changes };
+      updatedItem = { ...item, ...normalizedChanges };
       return updatedItem;
     });
 
@@ -516,13 +596,19 @@
       isMutatingDom = false;
     }
 
-    if (changes.color) {
-      lastColor = normalizeHex(changes.color);
+    if (normalizedChanges.color) {
+      lastColor = normalizedChanges.color;
       if (isContextValid()) chrome.storage.local.set({ [LAST_COLOR_KEY]: lastColor });
     }
 
     syncNoteIndicators(updatedList);
     await saveHighlights(updatedList);
+
+    sendCloudSync({
+      type: "JL_SYNC_UPDATE",
+      id,
+      patch: normalizedChanges
+    });
   }
 
   function findDomPosition(entries, targetOffset, isEnd) {
@@ -575,6 +661,11 @@
     const list = await loadHighlights();
     await saveHighlights(list.filter((item) => item.id !== id));
     hideToolbar();
+
+    sendCloudSync({
+      type: "JL_SYNC_DELETE",
+      id
+    });
   }
 
   // --- 5. Messaging & live storage sync ---
@@ -729,6 +820,7 @@
       if (currentKey !== lastPageKey) {
         lastPageKey = currentKey;
         hideToolbar();
+        syncPageFromCloud(currentKey);
       }
       restoreAllHighlights();
     }, 450);
@@ -752,6 +844,7 @@
   loadPreferences().then(() => {
     setTimeout(() => {
       restoreAllHighlights();
+      syncPageFromCloud();
       startObserver();
     }, 300);
   });

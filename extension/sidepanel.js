@@ -1,6 +1,7 @@
 const PALETTE_KEY = "__jl_palette__";
 const PAGES_META_KEY = "__jl_pages_meta__";
 const CONTEXT_MENU_KEY = "__jl_context_menu__";
+const AUTH_STORAGE_KEY = "jotline_auth";
 const DEFAULT_PALETTE = ["#fdd835", "#66bb6a", "#42a5f5"];
 
 const LEGACY_HEX = {
@@ -14,8 +15,22 @@ const LEGACY_HEX = {
 
 const listEl = document.getElementById("list");
 const countEl = document.getElementById("count");
+const cloudPill = document.getElementById("cloud-pill");
+const cloudPillLabel = document.getElementById("cloud-pill-label");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsBox = document.getElementById("settings-box");
+
+const authSignedOutEl = document.getElementById("auth-signed-out");
+const authSignedInEl = document.getElementById("auth-signed-in");
+const authEmailInput = document.getElementById("auth-email");
+const authPasswordInput = document.getElementById("auth-password");
+const loginBtn = document.getElementById("login-btn");
+const registerBtn = document.getElementById("register-btn");
+const authUserEmailEl = document.getElementById("auth-user-email");
+const syncNowBtn = document.getElementById("sync-now-btn");
+const logoutBtn = document.getElementById("logout-btn");
+const authStatusEl = document.getElementById("auth-status");
+
 const tabPageBtn = document.getElementById("tab-page");
 const tabAllBtn = document.getElementById("tab-all");
 const pageControls = document.getElementById("page-controls");
@@ -52,6 +67,10 @@ let activePageKey = null;
 let currentItems = [];
 let mountedSet = null;
 let ignorePageStorageChange = false;
+let isSyncingStorage = false;
+
+let currentAuth = null;
+let cloudOnline = false;
 
 let pageSearch = "";
 let filterStyle = "all";
@@ -103,13 +122,273 @@ function isPageFilterActive() {
   );
 }
 
-// --- 1. Settings drawer, palette, context menu, and JSON backup ---
-settingsBtn.addEventListener("click", () => {
-  const isOpen = settingsBox.classList.toggle("hidden") === false;
-  settingsBtn.classList.toggle("active", isOpen);
-  settingsBtn.setAttribute("aria-expanded", String(isOpen));
+// --- 1. Settings drawer, Cloud Auth, and Sync ---
+function toggleSettingsDrawer(forceOpen) {
+  const shouldOpen =
+    typeof forceOpen === "boolean" ? forceOpen : settingsBox.classList.contains("hidden");
+  settingsBox.classList.toggle("hidden", !shouldOpen);
+  settingsBtn.classList.toggle("active", shouldOpen);
+  settingsBtn.setAttribute("aria-expanded", String(shouldOpen));
+}
+
+settingsBtn.addEventListener("click", () => toggleSettingsDrawer());
+cloudPill.addEventListener("click", () => {
+  toggleSettingsDrawer(true);
+  if (!currentAuth) {
+    authEmailInput.focus();
+  }
 });
 
+let authStatusTimer = null;
+function showAuthStatus(message, isError = false, persist = false) {
+  clearTimeout(authStatusTimer);
+  authStatusEl.textContent = message;
+  authStatusEl.classList.toggle("is-error", isError);
+  authStatusEl.classList.remove("hidden");
+  if (!persist) {
+    authStatusTimer = setTimeout(() => {
+      authStatusEl.classList.add("hidden");
+    }, 4000);
+  }
+}
+
+function renderAuthUI() {
+  const signedIn = Boolean(currentAuth?.token);
+  authSignedOutEl.classList.toggle("hidden", signedIn);
+  authSignedInEl.classList.toggle("hidden", !signedIn);
+
+  cloudPill.classList.remove("is-online", "is-offline");
+  if (!signedIn) {
+    cloudPillLabel.textContent = "Sign in";
+    authUserEmailEl.textContent = "";
+    return;
+  }
+
+  authUserEmailEl.textContent = currentAuth.email || "Signed in";
+  if (cloudOnline) {
+    cloudPill.classList.add("is-online");
+    cloudPillLabel.textContent = "Synced";
+  } else {
+    cloudPill.classList.add("is-offline");
+    cloudPillLabel.textContent = "Offline";
+  }
+}
+
+function mapCloudHighlightToLocal(h) {
+  const parsedTs = h.createdAt ? Date.parse(h.createdAt) : Date.now();
+  return {
+    id: h.id,
+    text: h.text,
+    prefix: h.prefix || "",
+    suffix: h.suffix || "",
+    color: normalizeHex(h.color),
+    style: h.style === "underline" ? "underline" : "highlight",
+    note: h.note || "",
+    tags: Array.isArray(h.tags) ? h.tags : [],
+    createdAt: Number.isNaN(parsedTs) ? Date.now() : parsedTs
+  };
+}
+
+async function syncWithCloud({ uploadLocal = true, silent = false } = {}) {
+  if (!currentAuth?.token) return false;
+
+  syncNowBtn.disabled = true;
+  syncNowBtn.textContent = "Syncing...";
+
+  try {
+    const [cloudHighlights, cloudPages] = await Promise.all([
+      JotLineAPI.getHighlights(),
+      JotLineAPI.getPages()
+    ]);
+
+    cloudOnline = true;
+    renderAuthUI();
+
+    const cloudIds = new Set(cloudHighlights.map((h) => h.id));
+    const cloudPagesByKey = new Map(cloudPages.map((p) => [p.pageKey, p]));
+
+    const localData = await chrome.storage.local.get(null);
+    const localMeta = { ...(localData[PAGES_META_KEY] || {}) };
+
+    // 1) Upload any local-only highlights to Spring Boot
+    let uploadedCount = 0;
+    if (uploadLocal) {
+      for (const [key, value] of Object.entries(localData)) {
+        if (!key.startsWith("http://") && !key.startsWith("https://")) continue;
+        if (!Array.isArray(value)) continue;
+
+        const meta = localMeta[key] || {};
+        for (const item of value) {
+          if (!item?.id || !item?.text || cloudIds.has(item.id)) continue;
+          try {
+            const created = await JotLineAPI.createHighlight({
+              id: item.id,
+              pageKey: key,
+              url: meta.url || key,
+              title: meta.title || key,
+              faviconUrl: meta.favicon || getFallbackFaviconUrl(key),
+              text: item.text,
+              prefix: item.prefix || "",
+              suffix: item.suffix || "",
+              color: normalizeHex(item.color),
+              style: item.style === "underline" ? "underline" : "highlight",
+              note: item.note || "",
+              tags: Array.isArray(item.tags) ? item.tags : []
+            });
+            cloudHighlights.push(created);
+            cloudIds.add(created.id);
+            uploadedCount += 1;
+          } catch (uploadErr) {
+            console.warn("Failed to upload highlight:", item.id, uploadErr);
+          }
+        }
+      }
+    }
+
+    // 2) Merge cloud highlights into chrome.storage.local
+    const byPage = new Map();
+    cloudHighlights.forEach((h) => {
+      if (!byPage.has(h.pageKey)) byPage.set(h.pageKey, []);
+      byPage.get(h.pageKey).push(h);
+    });
+
+    const toWrite = {};
+    let pulledCount = 0;
+
+    for (const [pageKey, serverItems] of byPage.entries()) {
+      const existingList = Array.isArray(localData[pageKey]) ? localData[pageKey] : [];
+      const mergedMap = new Map(existingList.map((item) => [item.id, item]));
+
+      serverItems.forEach((serverH) => {
+        if (!mergedMap.has(serverH.id)) pulledCount += 1;
+        mergedMap.set(serverH.id, mapCloudHighlightToLocal(serverH));
+      });
+
+      const mergedList = Array.from(mergedMap.values()).sort(
+        (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+      );
+      toWrite[pageKey] = mergedList;
+
+      const pageSummary = cloudPagesByKey.get(pageKey);
+      const firstH = serverItems[0];
+      const existingMeta = localMeta[pageKey] || {};
+      const parsedUpdated = pageSummary?.updatedAt ? Date.parse(pageSummary.updatedAt) : 0;
+
+      localMeta[pageKey] = {
+        title: pageSummary?.title || firstH?.pageTitle || existingMeta.title || pageKey,
+        url: pageSummary?.url || firstH?.url || existingMeta.url || pageKey,
+        favicon:
+          pageSummary?.faviconUrl || existingMeta.favicon || getFallbackFaviconUrl(pageKey),
+        updatedAt: Math.max(existingMeta.updatedAt || 0, parsedUpdated || 0, Date.now())
+      };
+    }
+
+    toWrite[PAGES_META_KEY] = localMeta;
+
+    isSyncingStorage = true;
+    await chrome.storage.local.set(toWrite);
+    isSyncingStorage = false;
+
+    if (activeTab?.id) {
+      chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
+    }
+    if (activeView === "all") {
+      await refreshAllPages();
+    } else {
+      await refreshPagePanel();
+    }
+
+    if (!silent) {
+      const parts = [];
+      if (pulledCount > 0) parts.push(`pulled ${pulledCount}`);
+      if (uploadedCount > 0) parts.push(`uploaded ${uploadedCount}`);
+      showAuthStatus(parts.length ? `Synced (${parts.join(", ")}).` : "Everything is up to date.");
+    }
+    return true;
+  } catch (err) {
+    isSyncingStorage = false;
+    const updatedAuth = await JotLineAPI.getAuth();
+    currentAuth = updatedAuth;
+    cloudOnline = false;
+    renderAuthUI();
+
+    if (!silent) {
+      const msg =
+        err.message === "Failed to fetch"
+          ? "Cannot reach backend on localhost:8080."
+          : err.message || "Sync failed.";
+      showAuthStatus(msg, true, true);
+    }
+    return false;
+  } finally {
+    syncNowBtn.disabled = false;
+    syncNowBtn.textContent = "Sync Now";
+  }
+}
+
+async function handleAuthSubmit(mode) {
+  const email = authEmailInput.value.trim();
+  const password = authPasswordInput.value;
+
+  if (!email || !password) {
+    showAuthStatus("Enter both email and password.", true);
+    return;
+  }
+  if (password.length < 6) {
+    showAuthStatus("Password must be at least 6 characters.", true);
+    return;
+  }
+
+  loginBtn.disabled = true;
+  registerBtn.disabled = true;
+  showAuthStatus(mode === "register" ? "Creating account..." : "Signing in...", false, true);
+
+  try {
+    currentAuth =
+      mode === "register"
+        ? await JotLineAPI.register(email, password)
+        : await JotLineAPI.login(email, password);
+    cloudOnline = true;
+    authPasswordInput.value = "";
+    renderAuthUI();
+    await syncWithCloud({ uploadLocal: true, silent: false });
+  } catch (err) {
+    const msg =
+      err.message === "Failed to fetch"
+        ? "Cannot reach backend on localhost:8080."
+        : err.message || "Authentication failed.";
+    showAuthStatus(msg, true, true);
+  } finally {
+    loginBtn.disabled = false;
+    registerBtn.disabled = false;
+  }
+}
+
+loginBtn.addEventListener("click", () => handleAuthSubmit("login"));
+registerBtn.addEventListener("click", () => handleAuthSubmit("register"));
+authPasswordInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") handleAuthSubmit("login");
+});
+
+syncNowBtn.addEventListener("click", () => syncWithCloud({ uploadLocal: true, silent: false }));
+
+logoutBtn.addEventListener("click", async () => {
+  await JotLineAPI.clearAuth();
+  currentAuth = null;
+  cloudOnline = false;
+  renderAuthUI();
+  showAuthStatus("Signed out. Local highlights kept.");
+});
+
+async function initAuth() {
+  currentAuth = await JotLineAPI.getAuth();
+  renderAuthUI();
+  if (currentAuth?.token) {
+    await syncWithCloud({ uploadLocal: false, silent: true });
+  }
+}
+
+// --- 2. Palette, context menu, and JSON backup ---
 let backupStatusTimer = null;
 function showBackupStatus(message, isError = false) {
   clearTimeout(backupStatusTimer);
@@ -161,9 +440,12 @@ contextMenuToggle.addEventListener("change", () => {
 
 exportJsonBtn.addEventListener("click", async () => {
   const allData = await chrome.storage.local.get(null);
+  // Never export JWT auth credentials into a JSON backup
+  delete allData[AUTH_STORAGE_KEY];
+
   const payload = {
     app: "JotLine",
-    version: "0.4.1",
+    version: "0.5.0",
     exportedAt: new Date().toISOString(),
     data: allData
   };
@@ -215,7 +497,6 @@ importFileInput.addEventListener("change", async () => {
     let importedPages = 0;
     let addedHighlights = 0;
 
-    // Merge highlights per page without creating duplicates
     incomingKeys.forEach((key) => {
       if (!key.startsWith("http://") && !key.startsWith("https://")) return;
       if (!Array.isArray(incoming[key])) return;
@@ -240,7 +521,6 @@ importFileInput.addEventListener("change", async () => {
       }
     });
 
-    // Merge page metadata (titles, URLs, favicons)
     if (incoming[PAGES_META_KEY] && typeof incoming[PAGES_META_KEY] === "object") {
       toWrite[PAGES_META_KEY] = {
         ...incoming[PAGES_META_KEY],
@@ -248,7 +528,6 @@ importFileInput.addEventListener("change", async () => {
       };
     }
 
-    // Restore palette and context-menu preference if present
     if (Array.isArray(incoming[PALETTE_KEY]) && incoming[PALETTE_KEY].length === 3) {
       toWrite[PALETTE_KEY] = incoming[PALETTE_KEY].map(normalizeHex);
     }
@@ -271,6 +550,9 @@ importFileInput.addEventListener("change", async () => {
 
     if (addedHighlights > 0) {
       showBackupStatus(`Imported ${addedHighlights} items across ${importedPages} pages.`);
+      if (currentAuth?.token) {
+        syncWithCloud({ uploadLocal: true, silent: true });
+      }
     } else {
       showBackupStatus("All items in this backup already exist.");
     }
@@ -279,7 +561,7 @@ importFileInput.addEventListener("change", async () => {
   }
 });
 
-// --- 2. View switching ---
+// --- 3. View switching ---
 function setActiveView(view) {
   activeView = view;
   tabPageBtn.classList.toggle("active", view === "page");
@@ -297,7 +579,7 @@ function setActiveView(view) {
 tabPageBtn.addEventListener("click", () => setActiveView("page"));
 tabAllBtn.addEventListener("click", () => setActiveView("all"));
 
-// --- 3. This Page view ---
+// --- 4. This Page view ---
 async function queryMountedIds(tabId, messageType = "GET_MOUNTED_IDS") {
   try {
     const res = await chrome.tabs.sendMessage(tabId, { type: messageType });
@@ -590,6 +872,24 @@ function renderTagChips(container, item) {
   container.appendChild(tagInput);
 }
 
+async function syncPatchToCloud(id, patch) {
+  if (!currentAuth?.token) return false;
+  try {
+    await JotLineAPI.updateHighlight(id, patch);
+    if (!cloudOnline) {
+      cloudOnline = true;
+      renderAuthUI();
+    }
+    return true;
+  } catch (err) {
+    console.warn("Cloud update failed:", err.message);
+    currentAuth = await JotLineAPI.getAuth();
+    cloudOnline = false;
+    renderAuthUI();
+    return false;
+  }
+}
+
 async function addTagsToItem(id, newTags, container) {
   if (!activePageKey) return;
   const data = await chrome.storage.local.get(activePageKey);
@@ -608,7 +908,10 @@ async function addTagsToItem(id, newTags, container) {
   await chrome.storage.local.set({ [activePageKey]: updated });
 
   syncPageTagDropdown();
-  if (updatedItem) renderTagChips(container, updatedItem);
+  if (updatedItem) {
+    renderTagChips(container, updatedItem);
+    syncPatchToCloud(id, { tags: updatedItem.tags });
+  }
 }
 
 async function removeTagFromItem(id, tagToRemove, container) {
@@ -634,6 +937,9 @@ async function removeTagFromItem(id, tagToRemove, container) {
   } else if (updatedItem) {
     renderTagChips(container, updatedItem);
   }
+  if (updatedItem) {
+    syncPatchToCloud(id, { tags: updatedItem.tags });
+  }
 }
 
 async function updateNote(id, noteText, statusEl) {
@@ -648,10 +954,16 @@ async function updateNote(id, noteText, statusEl) {
   ignorePageStorageChange = true;
   await chrome.storage.local.set({ [activePageKey]: updated });
 
-  statusEl.textContent = "Saved";
+  if (currentAuth?.token) {
+    const synced = await syncPatchToCloud(id, { note: noteText });
+    statusEl.textContent = synced ? "Saved · Synced" : "Saved locally";
+  } else {
+    statusEl.textContent = "Saved";
+  }
+
   setTimeout(() => {
-    if (statusEl.textContent === "Saved") statusEl.textContent = "";
-  }, 1200);
+    if (statusEl.textContent.startsWith("Saved")) statusEl.textContent = "";
+  }, 1400);
 }
 
 async function deleteItem(id) {
@@ -680,6 +992,12 @@ async function deleteItem(id) {
   syncPageTagDropdown();
   renderColorFilterDots();
   renderPageList();
+
+  if (currentAuth?.token) {
+    JotLineAPI.deleteHighlight(id).catch((err) => {
+      console.warn("Cloud delete failed:", err.message);
+    });
+  }
 }
 
 function focusCardInPanel(id) {
@@ -773,7 +1091,7 @@ copyMdBtn.addEventListener("click", async () => {
   }, 1400);
 });
 
-// --- 4. All Pages library view ---
+// --- 5. All Pages library view ---
 function createFaviconBadge(page) {
   const cleanHost = page.pageKey.replace(/^https?:\/\/(www\.)?/, "");
   const fallbackLetter = (page.title || cleanHost).trim().charAt(0).toUpperCase() || "?";
@@ -869,7 +1187,6 @@ async function clearEntirePage(pageKey) {
   await chrome.storage.local.remove(pageKey);
   await chrome.storage.local.set({ [PAGES_META_KEY]: pagesMeta });
 
-  // Unwrap highlights on any currently open tab showing this page
   const tabs = await chrome.tabs.query({ currentWindow: true });
   tabs.forEach((t) => {
     if (t.url && getPageKey(t.url) === pageKey) {
@@ -878,6 +1195,18 @@ async function clearEntirePage(pageKey) {
   });
 
   refreshAllPages();
+
+  if (currentAuth?.token) {
+    try {
+      const serverPages = await JotLineAPI.getPages();
+      const match = serverPages.find((p) => p.pageKey === pageKey);
+      if (match) {
+        await JotLineAPI.deletePage(match.id);
+      }
+    } catch (err) {
+      console.warn("Cloud page delete failed:", err.message);
+    }
+  }
 }
 
 function renderAllPagesList() {
@@ -931,7 +1260,6 @@ function renderAllPagesList() {
 
     titleWrap.append(iconEl, titleBtn);
 
-    // Two-click guard (3-second window) before wiping an entire page
     const delBtn = document.createElement("button");
     delBtn.className = "card-delete";
     delBtn.textContent = "Remove";
@@ -1019,7 +1347,7 @@ allTagFilterSelect.addEventListener("change", () => {
   renderAllPagesList();
 });
 
-// --- 5. Extension listeners ---
+// --- 6. Extension listeners ---
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === "FOCUS_HIGHLIGHT_IN_PANEL" && msg.id) {
     focusCardInPanel(msg.id);
@@ -1028,6 +1356,12 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+
+  if (changes[AUTH_STORAGE_KEY]) {
+    currentAuth = changes[AUTH_STORAGE_KEY].newValue || null;
+    if (!currentAuth) cloudOnline = false;
+    renderAuthUI();
+  }
 
   if (changes[PALETTE_KEY]?.newValue) {
     palette = changes[PALETTE_KEY].newValue.map(normalizeHex);
@@ -1040,6 +1374,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[CONTEXT_MENU_KEY]) {
     contextMenuToggle.checked = changes[CONTEXT_MENU_KEY].newValue !== false;
   }
+
+  if (isSyncingStorage) return;
 
   if (activeView === "all") {
     const touchedPages = Object.keys(changes).some(
@@ -1074,3 +1410,4 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 loadSettings();
 refreshPagePanel();
+initAuth();
