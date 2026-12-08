@@ -1,5 +1,7 @@
 package com.jotline.backend.service;
 
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.jotline.backend.dto.CreateHighlightRequest;
 import com.jotline.backend.dto.HighlightResponse;
 import com.jotline.backend.dto.PageSummaryResponse;
@@ -23,7 +25,7 @@ import java.util.*;
 @Service
 public class HighlightService {
 
-    private static final String DEV_EMAIL = "dev@jotline.local";
+
 
     private final UserRepository userRepository;
     private final PageRepository pageRepository;
@@ -42,14 +44,13 @@ public class HighlightService {
         this.tagRepository = tagRepository;
     }
 
-    // Temporary helper until Phase 2C (JWT authentication)
     private User getCurrentUser() {
-        return userRepository.findByEmail(DEV_EMAIL).orElseGet(() -> {
-            User dev = new User();
-            dev.setEmail(DEV_EMAIL);
-            dev.setPasswordHash("DEV_PLACEHOLDER");
-            return userRepository.save(dev);
-        });
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Not authenticated");
+        }
+        return userRepository.findByEmail(auth.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
     }
 
     @Transactional
