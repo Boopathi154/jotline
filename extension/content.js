@@ -165,16 +165,22 @@
       .toolbar {
         position: fixed;
         display: none;
-        align-items: center;
-        gap: 6px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
         padding: 6px 8px;
         background: #1e1e24;
         border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 8px;
+        border-radius: 10px;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
         transform: translateX(-50%);
         z-index: 2147483647;
         font-family: system-ui, -apple-system, sans-serif;
+      }
+      .toolbar-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
       .swatch-group {
         display: flex;
@@ -197,7 +203,8 @@
         background: rgba(255, 255, 255, 0.2);
         margin: 0 1px;
       }
-      .mode-btn {
+      .mode-btn,
+      .note-btn {
         background: rgba(255, 255, 255, 0.1);
         color: #f4f4f6;
         border: 1px solid rgba(255, 255, 255, 0.18);
@@ -208,11 +215,17 @@
         cursor: pointer;
         white-space: nowrap;
       }
-      .mode-btn:hover { background: rgba(255, 255, 255, 0.2); }
+      .mode-btn:hover,
+      .note-btn:hover { background: rgba(255, 255, 255, 0.2); }
       .mode-btn.is-underline {
         text-decoration: underline;
         text-decoration-thickness: 2px;
         text-underline-offset: 2px;
+      }
+      .note-btn.active {
+        background: rgba(253, 216, 53, 0.22);
+        border-color: rgba(253, 216, 53, 0.65);
+        color: #fff59d;
       }
       .delete-btn {
         background: #e53935;
@@ -225,14 +238,109 @@
         cursor: pointer;
       }
       .delete-btn:hover { background: #c62828; }
+      .note-drawer {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        width: 240px;
+      }
+      .note-input {
+        width: 100%;
+        box-sizing: border-box;
+        resize: vertical;
+        min-height: 58px;
+        max-height: 160px;
+        padding: 6px 8px;
+        background: #141418;
+        color: #f4f4f6;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 12.5px;
+        line-height: 1.4;
+        outline: none;
+      }
+      .note-input:focus { border-color: #fdd835; }
+      .note-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .note-hint {
+        margin-right: auto;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.5);
+      }
+      .note-cancel-btn,
+      .note-save-btn {
+        border-radius: 5px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        border: none;
+      }
+      .note-cancel-btn {
+        background: rgba(255, 255, 255, 0.1);
+        color: #d4d4d8;
+      }
+      .note-save-btn {
+        background: #fdd835;
+        color: #18181b;
+      }
       .hidden { display: none; }
+
+      @media (pointer: coarse) {
+        .toolbar {
+          padding: 10px 14px;
+          border-radius: 16px;
+        }
+        .toolbar-row { gap: 10px; }
+        .swatch-group { gap: 10px; }
+        .swatch {
+          width: 28px;
+          height: 28px;
+        }
+        .mode-btn,
+        .note-btn,
+        .delete-btn {
+          padding: 6px 11px;
+          font-size: 13px;
+        }
+        .note-drawer { width: min(86vw, 320px); }
+        .note-input {
+          font-size: 15px;
+          min-height: 70px;
+        }
+        .note-hint { display: none; }
+        .note-cancel-btn,
+        .note-save-btn {
+          padding: 6px 14px;
+          font-size: 13px;
+        }
+      }
     </style>
     <div class="toolbar" id="toolbar">
-      <div class="swatch-group" id="color-group"></div>
-      <div class="divider"></div>
-      <button class="mode-btn" id="mode-btn" title="Switch between Highlight and Underline">Highlight</button>
-      <div class="divider hidden" id="edit-divider"></div>
-      <button class="delete-btn hidden" id="delete-btn">Delete</button>
+      <div class="toolbar-row">
+        <div class="swatch-group" id="color-group"></div>
+        <div class="divider"></div>
+        <button class="mode-btn" id="mode-btn" title="Switch between Highlight and Underline">Highlight</button>
+        <button class="note-btn" id="note-btn" title="Add or edit note">Note</button>
+        <div class="divider hidden" id="edit-divider"></div>
+        <button class="delete-btn hidden" id="delete-btn">Delete</button>
+      </div>
+      <div class="note-drawer hidden" id="note-drawer">
+        <textarea class="note-input" id="note-input" rows="3" placeholder="Jot a note..."></textarea>
+        <div class="note-actions">
+          <span class="note-hint">Ctrl+Enter to save</span>
+          <button class="note-cancel-btn" id="note-cancel-btn">Cancel</button>
+          <button class="note-save-btn" id="note-save-btn">Save</button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -241,6 +349,11 @@
   const modeBtn = shadow.getElementById("mode-btn");
   const editDivider = shadow.getElementById("edit-divider");
   const deleteBtn = shadow.getElementById("delete-btn");
+  const noteBtn = shadow.getElementById("note-btn");
+  const noteDrawer = shadow.getElementById("note-drawer");
+  const noteInput = shadow.getElementById("note-input");
+  const noteSaveBtn = shadow.getElementById("note-save-btn");
+  const noteCancelBtn = shadow.getElementById("note-cancel-btn");
 
   function ensureToolbarMounted() {
     const root = document.body || document.documentElement;
@@ -297,8 +410,90 @@
     if (activeHighlightId) deleteHighlight(activeHighlightId);
   });
 
+  function clampToolbarDesktop() {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    const margin = 8;
+    const halfW = (toolbar.offsetWidth || 180) / 2;
+    const toolbarH = toolbar.offsetHeight || 36;
+    const curLeft = parseFloat(toolbar.style.left) || window.innerWidth / 2;
+    const curTop = parseFloat(toolbar.style.top) || margin;
+
+    const clampedX = Math.min(
+      Math.max(curLeft, halfW + margin),
+      Math.max(halfW + margin, window.innerWidth - halfW - margin)
+    );
+    const clampedY = Math.min(
+      Math.max(curTop, margin),
+      Math.max(margin, window.innerHeight - toolbarH - margin)
+    );
+    toolbar.style.left = `${clampedX}px`;
+    toolbar.style.top = `${clampedY}px`;
+  }
+
+  function closeNoteDrawer() {
+    noteDrawer.classList.add("hidden");
+    noteBtn.classList.remove("active");
+  }
+
+  function openNoteDrawer(initialText = "") {
+    noteInput.value = initialText;
+    noteDrawer.classList.remove("hidden");
+    noteBtn.classList.add("active");
+    clampToolbarDesktop();
+    noteInput.focus();
+  }
+
+  async function saveInlineNote() {
+    if (!activeHighlightId) return;
+    await updateHighlight(activeHighlightId, { note: noteInput.value.trim() });
+    hideToolbar();
+  }
+
+  noteBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  noteBtn.addEventListener("click", async () => {
+    if (!noteDrawer.classList.contains("hidden")) {
+      closeNoteDrawer();
+      return;
+    }
+
+    if (toolbarMode === "create" && activeRange) {
+      openNoteDrawer("");
+      const created = await createHighlight(lastColor, { keepOpenForNote: true });
+      if (!created) closeNoteDrawer();
+      return;
+    }
+
+    if (toolbarMode === "edit" && activeHighlightId) {
+      const targetId = activeHighlightId;
+      openNoteDrawer("");
+      const list = await loadHighlights();
+      const item = list.find((h) => h.id === targetId);
+      if (item && activeHighlightId === targetId && !noteInput.value) {
+        noteInput.value = item.note || "";
+      }
+    }
+  });
+
+  noteSaveBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  noteSaveBtn.addEventListener("click", saveInlineNote);
+
+  noteCancelBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  noteCancelBtn.addEventListener("click", closeNoteDrawer);
+
+  noteInput.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      hideToolbar();
+    } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      saveInlineNote();
+    }
+  });
+
   function positionToolbar(rect, mode) {
     ensureToolbarMounted();
+    closeNoteDrawer();
     toolbarMode = mode;
     const isEdit = mode === "edit";
     editDivider.classList.toggle("hidden", !isEdit);
@@ -307,6 +502,17 @@
 
     toolbar.style.visibility = "hidden";
     toolbar.style.display = "flex";
+
+    const isTouch = window.matchMedia("(pointer: coarse)").matches;
+    if (isTouch) {
+      toolbar.style.left = "50%";
+      toolbar.style.top = "auto";
+      toolbar.style.bottom = "calc(24px + env(safe-area-inset-bottom, 0px))";
+      toolbar.style.visibility = "visible";
+      return;
+    }
+
+    toolbar.style.bottom = "auto";
 
     const margin = 8;
     const halfW = (toolbar.offsetWidth || 180) / 2;
@@ -329,6 +535,8 @@
   }
 
   function hideToolbar() {
+    closeNoteDrawer();
+    noteInput.value = "";
     toolbar.style.display = "none";
     activeRange = null;
     activeHighlightId = null;
@@ -518,10 +726,10 @@
   }
 
   // --- 4. Create, update, restore, and delete highlights ---
-  async function createHighlight(rawColor) {
-    if (!activeRange) return;
+  async function createHighlight(rawColor, { keepOpenForNote = false } = {}) {
+    if (!activeRange) return false;
     const anchor = extractAnchor(activeRange);
-    if (!anchor || !anchor.text.trim()) return;
+    if (!anchor || !anchor.text.trim()) return false;
 
     const hex = normalizeHex(rawColor);
     const style = currentStyle;
@@ -535,6 +743,16 @@
 
     wrapRange(activeRange, id, hex, style);
 
+    if (keepOpenForNote) {
+      activeRange = null;
+      activeHighlightId = id;
+      activeHighlightStyle = style;
+      toolbarMode = "edit";
+      editDivider.classList.remove("hidden");
+      deleteBtn.classList.remove("hidden");
+      updateModeButton();
+    }
+
     const list = await loadHighlights(pageKey);
     list.push({
       id,
@@ -547,8 +765,10 @@
     });
     await saveHighlights(list, pageKey);
 
-    window.getSelection().removeAllRanges();
-    hideToolbar();
+    if (!keepOpenForNote) {
+      window.getSelection().removeAllRanges();
+      hideToolbar();
+    }
 
     sendCloudSync({
       type: "JL_SYNC_CREATE",
@@ -567,6 +787,8 @@
         tags: []
       }
     });
+
+    return true;
   }
 
   async function updateHighlight(id, changes) {
@@ -810,6 +1032,7 @@
     },
     true
   );
+
   let touchTimer = null;
   document.addEventListener(
     "touchend",
@@ -833,6 +1056,26 @@
     },
     true
   );
+
+  let selectionTimer = null;
+  document.addEventListener("selectionchange", () => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    if (isMutatingDom || activeHighlightId || !noteDrawer.classList.contains("hidden")) return;
+
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+
+      activeRange = range.cloneRange();
+      activeHighlightId = null;
+      positionToolbar(rect, "create");
+    }, 200);
+  });
 
   // --- 7. Auto-restore for lazy-loaded pages and SPA route changes ---
   let restoreTimer = null;
