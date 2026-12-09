@@ -1,13 +1,22 @@
-importScripts("api.js");
+if (typeof importScripts === "function" && typeof JotLineAPI === "undefined") {
+  try {
+    importScripts("api.js");
+  } catch (_) {
+    // Loaded via manifest background.scripts on Firefox
+  }
+}
 
 const CONTEXT_MENU_ID = "jl-highlight-selection";
 const CONTEXT_MENU_KEY = "__jl_context_menu__";
 
-chrome.sidePanel
-  .setPanelBehavior({ openPanelOnActionClick: true })
-  .catch((err) => console.error("Failed to set side panel behavior:", err));
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((err) => console.error("Failed to set side panel behavior:", err));
+}
 
 async function syncContextMenu() {
+  if (!chrome.contextMenus) return;
   const data = await chrome.storage.local.get(CONTEXT_MENU_KEY);
   const enabled = data[CONTEXT_MENU_KEY] !== false; // enabled by default
 
@@ -26,23 +35,25 @@ async function syncContextMenu() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(syncContextMenu);
-chrome.runtime.onStartup.addListener(syncContextMenu);
+if (chrome.contextMenus) {
+  chrome.runtime.onInstalled.addListener(syncContextMenu);
+  chrome.runtime.onStartup.addListener(syncContextMenu);
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes[CONTEXT_MENU_KEY]) {
-    syncContextMenu();
-  }
-});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes[CONTEXT_MENU_KEY]) {
+      syncContextMenu();
+    }
+  });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId !== CONTEXT_MENU_ID || !tab?.id) return;
-  chrome.tabs
-    .sendMessage(tab.id, { type: "CONTEXT_MENU_HIGHLIGHT" })
-    .catch(() => {});
-});
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId !== CONTEXT_MENU_ID || !tab?.id) return;
+    chrome.tabs
+      .sendMessage(tab.id, { type: "CONTEXT_MENU_HIGHLIGHT" })
+      .catch(() => {});
+  });
+}
 
-// Relay cloud sync requests from content.js so webpages never fetch localhost directly
+// Relay cloud sync requests from content.js
 async function handleSyncMessage(message) {
   const auth = await JotLineAPI.getAuth();
   if (!auth?.token) {
@@ -80,21 +91,3 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return true; // keeps the async response channel open in Manifest V3
 });
-
-
-if (typeof importScripts === "function" && typeof JotLineAPI === "undefined") {
-  try {
-    importScripts("api.js");
-  } catch (_) {
-    // Loaded via manifest background.scripts on Firefox
-  }
-}
-
-const CONTEXT_MENU_ID = "jl-highlight-selection";
-const CONTEXT_MENU_KEY = "__jl_context_menu__";
-
-if (chrome.sidePanel?.setPanelBehavior) {
-  chrome.sidePanel
-    .setPanelBehavior({ openPanelOnActionClick: true })
-    .catch((err) => console.error("Failed to set side panel behavior:", err));
-}

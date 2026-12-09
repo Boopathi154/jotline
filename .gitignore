@@ -15,3 +15,6 @@ application-local.properties
 # Frontend (Phase 3)
 web/node_modules/
 web/dist/
+firefox-build/
+*.zip
+*.xpi

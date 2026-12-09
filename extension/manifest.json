@@ -3,15 +3,6 @@
   "name": "JotLine",
   "version": "0.5.0",
   "description": "Highlight text and jot notes on any webpage.",
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "jotline@boopathi.dev",
-      "strict_min_version": "128.0"
-    },
-    "gecko_android": {
-      "strict_min_version": "128.0"
-    }
-  },
   "permissions": ["storage", "sidePanel", "tabs", "contextMenus"],
   "host_permissions": [
     "http://localhost:8080/*",
@@ -23,12 +14,10 @@
     "128": "icons/icon128.png"
   },
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["api.js", "background.js"]
+    "service_worker": "background.js"
   },
   "action": {
-    "default_title": "JotLine",
-    "default_popup": "sidepanel.html",
+    "default_title": "Open JotLine Side Panel",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -46,5 +35,4 @@
       "run_at": "document_idle"
     }
   ]
-  
 }
