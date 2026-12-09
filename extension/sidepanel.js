@@ -290,7 +290,7 @@ async function syncWithCloud({ uploadLocal = true, silent = false } = {}) {
     isSyncingStorage = false;
 
     if (activeTab?.id) {
-      chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
+      chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => { });
     }
     if (activeView === "all") {
       await refreshAllPages();
@@ -539,7 +539,7 @@ importFileInput.addEventListener("change", async () => {
       await chrome.storage.local.set(toWrite);
       await loadSettings();
       if (activeTab?.id) {
-        chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
+        chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => { });
       }
       if (activeView === "all") {
         refreshAllPages();
@@ -661,7 +661,11 @@ function syncPageTagDropdown() {
     filterTag = "all";
   }
 
-  tagFilterSelect.innerHTML = `<option value="all">All tags (${tags.length})</option>`;
+  tagFilterSelect.textContent = "";
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "all";
+  defaultOpt.textContent = `All tags (${tags.length})`;
+  tagFilterSelect.appendChild(defaultOpt);
   tags.forEach((tag) => {
     const opt = document.createElement("option");
     opt.value = tag;
@@ -791,7 +795,7 @@ function renderPageList() {
       if (!activeTab?.id) return;
       chrome.tabs
         .sendMessage(activeTab.id, { type: "SCROLL_TO_HIGHLIGHT", id: item.id })
-        .catch(() => {});
+        .catch(() => { });
     });
 
     const tagsBox = document.createElement("div");
@@ -986,7 +990,7 @@ async function deleteItem(id) {
   if (activeTab?.id) {
     chrome.tabs
       .sendMessage(activeTab.id, { type: "UNWRAP_HIGHLIGHT", id })
-      .catch(() => {});
+      .catch(() => { });
   }
 
   syncPageTagDropdown();
@@ -1156,7 +1160,11 @@ async function refreshAllPages() {
     allTagFilter = "all";
   }
 
-  allTagFilterSelect.innerHTML = `<option value="all">All tags (${sortedTags.length})</option>`;
+  allTagFilterSelect.textContent = "";
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "all";
+  defaultOpt.textContent = `All tags (${sortedTags.length})`;
+  allTagFilterSelect.appendChild(defaultOpt);
   sortedTags.forEach((tag) => {
     const opt = document.createElement("option");
     opt.value = tag;
@@ -1190,7 +1198,7 @@ async function clearEntirePage(pageKey) {
   const tabs = await chrome.tabs.query({ currentWindow: true });
   tabs.forEach((t) => {
     if (t.url && getPageKey(t.url) === pageKey) {
-      chrome.tabs.sendMessage(t.id, { type: "UNWRAP_ALL_HIGHLIGHTS" }).catch(() => {});
+      chrome.tabs.sendMessage(t.id, { type: "UNWRAP_ALL_HIGHLIGHTS" }).catch(() => { });
     }
   });
 
@@ -1292,10 +1300,10 @@ function renderAllPagesList() {
 
     const matchingQuotes = q
       ? page.items.filter((item) =>
-          `${item.text || ""} ${item.note || ""} ${(item.tags || []).join(" ")}`
-            .toLowerCase()
-            .includes(q)
-        )
+        `${item.text || ""} ${item.note || ""} ${(item.tags || []).join(" ")}`
+          .toLowerCase()
+          .includes(q)
+      )
       : page.items;
     const previews = (matchingQuotes.length ? matchingQuotes : page.items).slice(0, 2);
 
