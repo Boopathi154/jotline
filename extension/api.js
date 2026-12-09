@@ -1,4 +1,4 @@
-const JOTLINE_API_BASE = "http://localhost:8080/api";
+const JOTLINE_API_BASE = "https://jotline-backend.onrender.com/api";
 const JOTLINE_AUTH_KEY = "jotline_auth";
 
 async function getAuth() {

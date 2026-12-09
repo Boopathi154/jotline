@@ -80,3 +80,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return true; // keeps the async response channel open in Manifest V3
 });
+
+
+if (typeof importScripts === "function" && typeof JotLineAPI === "undefined") {
+  try {
+    importScripts("api.js");
+  } catch (_) {
+    // Loaded via manifest background.scripts on Firefox
+  }
+}
+
+const CONTEXT_MENU_ID = "jl-highlight-selection";
+const CONTEXT_MENU_KEY = "__jl_context_menu__";
+
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((err) => console.error("Failed to set side panel behavior:", err));
+}

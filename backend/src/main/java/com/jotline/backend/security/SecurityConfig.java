@@ -60,9 +60,11 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of(
                 "chrome-extension://*",
+                "moz-extension://*",
                 "http://localhost:*",
                 "http://127.0.0.1:*",
-                "https://jotline-app.netlify.app/"
+                "https://jotline-app.netlify.app",
+                "https://*.netlify.app"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));

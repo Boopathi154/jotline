@@ -315,7 +315,7 @@ async function syncWithCloud({ uploadLocal = true, silent = false } = {}) {
     if (!silent) {
       const msg =
         err.message === "Failed to fetch"
-          ? "Cannot reach backend on localhost:8080."
+          ? "Cannot reach backend server."
           : err.message || "Sync failed.";
       showAuthStatus(msg, true, true);
     }
@@ -355,7 +355,7 @@ async function handleAuthSubmit(mode) {
   } catch (err) {
     const msg =
       err.message === "Failed to fetch"
-        ? "Cannot reach backend on localhost:8080."
+        ? "Cannot reach backend server."
         : err.message || "Authentication failed.";
     showAuthStatus(msg, true, true);
   } finally {

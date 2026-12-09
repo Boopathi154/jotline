@@ -810,6 +810,29 @@
     },
     true
   );
+  let touchTimer = null;
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      if (e.target === host || e.target?.closest?.("#jl-toolbar-host")) return;
+      if (e.target?.closest?.("mark.jl-highlight")) return;
+
+      clearTimeout(touchTimer);
+      touchTimer = setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width && !rect.height) return;
+
+        activeRange = range.cloneRange();
+        activeHighlightId = null;
+        positionToolbar(rect, "create");
+      }, 250);
+    },
+    true
+  );
 
   // --- 7. Auto-restore for lazy-loaded pages and SPA route changes ---
   let restoreTimer = null;
