@@ -539,73 +539,248 @@ export default function App() {
     setTimeout(() => setCopiedLabel("Copy Markdown"), 1400);
   }
 
+  const FIREFOX_ADDON_URL = "https://addons.mozilla.org/addon/jotline/";
+  const GITHUB_REPO_URL = "https://github.com/Boopathi154/jotline";
+
   if (!auth?.token) {
     return (
-      <div className="auth-shell">
-        <div className="auth-card">
-          <div className="auth-brand">
-            <h1>
+      <div className="landing-shell">
+        <header className="landing-nav">
+          <div className="landing-nav-inner">
+            <span className="brand-title">
               Jot<span>Line</span>
-            </h1>
-            <p>Sign in to view, search, and edit your synced web highlights.</p>
+            </span>
+            <nav className="landing-nav-links">
+              <a href="#features">Features</a>
+              <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
+                Firefox &amp; Android
+              </a>
+              <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
+                GitHub
+              </a>
+            </nav>
           </div>
+        </header>
 
-          {authError && <div className="banner is-error">{authError}</div>}
+        <main className="landing-main">
+          <section className="hero-grid">
+            <div className="hero-copy">
+              <span className="hero-badge">
+                Free &amp; Open Source · Chrome, Firefox &amp; Android
+              </span>
 
-          <form
-            className="auth-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleAuth("login");
-            }}
-          >
-            <div className="field">
-              <label htmlFor="email">Email</label>
-              <input
-                id="email"
-                type="email"
-                className="input"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-              />
+              <h1 className="hero-title">
+                Highlight the web. <span>Jot notes anywhere.</span>
+              </h1>
+
+              <p className="hero-subtitle">
+                Highlight or underline any webpage, attach inline notes and tags,
+                and keep your reading library synced across desktop and mobile—local-first
+                by default, with zero lock-in.
+              </p>
+
+              <div className="hero-cta-row">
+                <a
+                  className="btn btn-primary"
+                  href={FIREFOX_ADDON_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Install for Firefox &amp; Android
+                </a>
+                <a
+                  className="btn"
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Chrome &amp; Source on GitHub
+                </a>
+              </div>
+
+              <div className="hero-preview" aria-label="JotLine toolbar preview">
+                <p className="preview-paragraph">
+                  Reading online shouldn&apos;t mean losing good ideas in 40 open
+                  tabs.{" "}
+                  <mark className="preview-mark">
+                    Select any sentence to highlight, underline, or jot a note
+                    right on the page
+                  </mark>{" "}
+                  and revisit it whenever you return.
+                </p>
+                <div className="preview-toolbar">
+                  <span className="preview-dot" style={{ background: "#fdd835" }} />
+                  <span className="preview-dot" style={{ background: "#66bb6a" }} />
+                  <span className="preview-dot" style={{ background: "#42a5f5" }} />
+                  <span className="preview-divider" />
+                  <span className="preview-pill">Highlight</span>
+                  <span className="preview-pill preview-pill-active">Note</span>
+                </div>
+              </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                className="input"
-                placeholder="At least 6 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </div>
+            <div className="auth-card">
+              <div className="auth-brand">
+                <h2>
+                  Cloud <span>Library</span>
+                </h2>
+                <p>Sign in to view, search, and edit your synced highlights.</p>
+              </div>
 
-            <div className="btn-row">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                style={{ flex: 1 }}
-                disabled={authBusy}
+              {authError && <div className="banner is-error">{authError}</div>}
+
+              <form
+                className="auth-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAuth("login");
+                }}
               >
-                {authBusy ? "Please wait..." : "Sign In"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{ flex: 1 }}
-                disabled={authBusy}
-                onClick={() => handleAuth("register")}
-              >
-                Sign Up
-              </button>
+                <div className="field">
+                  <label htmlFor="email">Email</label>
+                  <input
+                    id="email"
+                    type="email"
+                    className="input"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="password">Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    className="input"
+                    placeholder="At least 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                </div>
+
+                <div className="btn-row">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    style={{ flex: 1 }}
+                    disabled={authBusy}
+                  >
+                    {authBusy ? "Please wait..." : "Sign In"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ flex: 1 }}
+                    disabled={authBusy}
+                    onClick={() => handleAuth("register")}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+              </form>
+
+              <p className="auth-footnote">
+                Account is optional—the extension works completely offline out of
+                the box. First cloud request after inactivity may take ~45s while
+                the server wakes up.
+              </p>
             </div>
-          </form>
-        </div>
+          </section>
+
+          <section className="features-section" id="features">
+            <div className="features-header">
+              <h2>Built for focused reading across devices</h2>
+              <p>Everything you need to capture, organise, and export what you read.</p>
+            </div>
+
+            <div className="features-grid">
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#fdd835" }} />
+                <h3>Highlight &amp; Underline</h3>
+                <p>
+                  Customise your 3-colour palette, switch between highlight and
+                  underline styles, or press <code>Alt+Q</code> to mark text instantly.
+                </p>
+              </article>
+
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#66bb6a" }} />
+                <h3>Inline Notes &amp; #tags</h3>
+                <p>
+                  Jot notes directly from the floating toolbar without opening a
+                  popup, organise quotes with tags, and click any card to scroll
+                  straight back.
+                </p>
+              </article>
+
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#42a5f5" }} />
+                <h3>Desktop &amp; Android</h3>
+                <p>
+                  Works on Chrome, Firefox desktop, and Firefox for Android with
+                  a bottom-docked touch toolbar that stays clear of Android&apos;s
+                  Copy/Share menu.
+                </p>
+              </article>
+
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#fdd835" }} />
+                <h3>Smart DOM Restoration</h3>
+                <p>
+                  Contextual prefix and suffix anchoring automatically re-applies
+                  your highlights on reload—even on dynamic pages and single-page
+                  apps.
+                </p>
+              </article>
+
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#66bb6a" }} />
+                <h3>Local-First &amp; Exportable</h3>
+                <p>
+                  Runs offline with browser storage by default. Copy filtered
+                  highlights as clean Markdown or export/import full JSON backups
+                  anytime.
+                </p>
+              </article>
+
+              <article className="feature-card">
+                <span className="feature-accent" style={{ background: "#42a5f5" }} />
+                <h3>Optional Cloud Sync</h3>
+                <p>
+                  Sign in to sync highlights across browsers and search, filter,
+                  or edit your entire reading library from this web dashboard.
+                </p>
+              </article>
+            </div>
+          </section>
+        </main>
+
+        <footer className="landing-footer">
+          <div className="landing-footer-inner">
+            <span>
+              <strong>JotLine</strong> · Open-source web highlighter &amp; notes
+            </span>
+            <div className="landing-footer-links">
+              <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
+                Firefox Add-ons
+              </a>
+              <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
+                GitHub
+              </a>
+              <a
+                href={`${GITHUB_REPO_URL}#readme`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Chrome Install Guide
+              </a>
+            </div>
+          </div>
+        </footer>
       </div>
     );
   }
@@ -898,7 +1073,7 @@ export default function App() {
             <div className="empty-state">
               {highlights.length
                 ? "No highlights match your current filters."
-                : "No highlights yet. Highlight any webpage with the Chrome extension or click '+ Add Highlight' above."}
+                : "No highlights yet. Highlight any webpage with the browser extension or click '+ Add Highlight' above."}
             </div>
           ) : (
             <div className="cards-list">
