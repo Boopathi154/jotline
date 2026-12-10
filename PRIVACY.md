@@ -22,7 +22,7 @@ If you choose to create an account and sign in to sync your highlights across de
 ## 4. Data Control & Deletion
 - You can export your highlights anytime as Markdown or JSON.
 - You can delete individual highlights or entire pages directly from the extension or web dashboard, which removes them from the cloud database.
-- To request complete deletion of your account and all synced data, open an issue on the [JotLine GitHub repository](https://github.com/Boopathi154/jotline/issues).
+- To request complete deletion of your account and all synced data, email **boopurezero@gmail.com** from your registered email address (or reach out via the [JotLine GitHub repository](https://github.com/Boopathi154/jotline/issues) for general support).
 
 ## 5. Changes to This Policy
 If this policy is updated, the revised version will be posted in this file with an updated date.
