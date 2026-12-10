@@ -1,5 +1,6 @@
 package com.jotline.backend.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -54,18 +55,13 @@ public class SecurityConfig {
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
+    @Value("${app.cors.allowed-origins:chrome-extension://*,moz-extension://*,https://jotline-app.netlify.app}")
+    private List<String> allowedOrigins;
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(
-                "chrome-extension://*",
-                "moz-extension://*",
-                "http://localhost:*",
-                "http://127.0.0.1:*",
-                "https://jotline-app.netlify.app",
-                "https://*.netlify.app"
-        ));
+        config.setAllowedOriginPatterns(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         config.setAllowCredentials(true);
@@ -74,6 +70,7 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", config);
         return source;
     }
+
 
     // Stops Spring Boot from generating an unused default console password at startup
     @Bean

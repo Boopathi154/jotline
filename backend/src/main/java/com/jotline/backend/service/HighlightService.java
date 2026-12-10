@@ -1,5 +1,6 @@
 package com.jotline.backend.service;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.jotline.backend.dto.CreateHighlightRequest;
@@ -57,6 +58,23 @@ public class HighlightService {
     public HighlightResponse createHighlight(CreateHighlightRequest req) {
         User user = getCurrentUser();
 
+        String highlightId = (req.id() != null && !req.id().isBlank())
+                ? req.id().trim()
+                : UUID.randomUUID().toString();
+
+        Optional<Highlight> existingOpt = highlightRepository.findById(highlightId);
+        Highlight highlight;
+        if (existingOpt.isPresent()) {
+            Highlight existing = existingOpt.get();
+            if (!existing.getPage().getUser().getId().equals(user.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Highlight ID already exists");
+            }
+            highlight = existing;
+        } else {
+            highlight = new Highlight();
+            highlight.setId(highlightId);
+        }
+
         Page page = pageRepository.findByUserIdAndPageKey(user.getId(), req.pageKey())
                 .orElseGet(() -> {
                     Page p = new Page();
@@ -77,12 +95,6 @@ public class HighlightService {
         page.setUpdatedAt(Instant.now());
         page = pageRepository.save(page);
 
-        Highlight highlight = new Highlight();
-        if (req.id() != null && !req.id().isBlank()) {
-            highlight.setId(req.id().trim());
-        } else {
-            highlight.setId(UUID.randomUUID().toString());
-        }
         highlight.setPage(page);
         highlight.setText(req.text());
         highlight.setPrefix(truncate(req.prefix(), 64));
@@ -98,7 +110,6 @@ public class HighlightService {
         Highlight saved = highlightRepository.save(highlight);
         return toHighlightResponse(saved);
     }
-
     @Transactional(readOnly = true)
     public List<HighlightResponse> getHighlights(
             String pageKey,
@@ -108,35 +119,27 @@ public class HighlightService {
             String tag
     ) {
         User user = getCurrentUser();
-        List<Highlight> highlights;
 
-        if (pageKey != null && !pageKey.isBlank()) {
-            Optional<Page> pageOpt = pageRepository.findByUserIdAndPageKey(user.getId(), pageKey);
-            if (pageOpt.isEmpty()) {
-                return List.of();
-            }
-            highlights = highlightRepository.findByPageIdOrderByCreatedAtAsc(pageOpt.get().getId());
-        } else {
-            highlights = highlightRepository.findByPageUserIdOrderByCreatedAtDesc(user.getId());
-        }
+        String normalizedPageKey = (pageKey != null && !pageKey.isBlank()) ? pageKey.trim() : null;
+        String normalizedStyle = (style != null && !style.isBlank()) ? style.trim().toLowerCase() : null;
+        String normalizedColor = (color != null && !color.isBlank()) ? color.trim().toLowerCase() : null;
+        String cleanedTag = normalizeTag(tag);
+        String normalizedTag = cleanedTag.isBlank() ? null : cleanedTag;
+        String normalizedQuery = (query != null && !query.isBlank()) ? query.trim().toLowerCase() : null;
 
-        String q = query != null ? query.trim().toLowerCase() : "";
-        String normalizedTag = tag != null ? normalizeTag(tag) : "";
-        String normalizedColor = color != null ? color.trim().toLowerCase() : "";
+        Sort sort = (normalizedPageKey != null)
+                ? Sort.by(Sort.Direction.ASC, "createdAt")
+                : Sort.by(Sort.Direction.DESC, "createdAt");
 
-        return highlights.stream()
-                .filter(h -> style == null || style.isBlank() || style.equalsIgnoreCase(h.getStyle()))
-                .filter(h -> normalizedColor.isBlank() || normalizedColor.equalsIgnoreCase(h.getColor()))
-                .filter(h -> normalizedTag.isBlank() || h.getTags().stream().anyMatch(t -> t.getName().equals(normalizedTag)))
-                .filter(h -> {
-                    if (q.isBlank()) return true;
-                    String hay = (
-                            (h.getText() != null ? h.getText() : "") + " " +
-                                    (h.getNote() != null ? h.getNote() : "") + " " +
-                                    h.getTags().stream().map(Tag::getName).reduce("", (a, b) -> a + " " + b)
-                    ).toLowerCase();
-                    return hay.contains(q);
-                })
+        return highlightRepository.searchHighlights(
+                        user.getId(),
+                        normalizedPageKey,
+                        normalizedStyle,
+                        normalizedColor,
+                        normalizedTag,
+                        normalizedQuery,
+                        sort
+                ).stream()
                 .map(this::toHighlightResponse)
                 .toList();
     }
@@ -188,16 +191,21 @@ public class HighlightService {
     @Transactional(readOnly = true)
     public List<PageSummaryResponse> getPages(String query, String tag) {
         User user = getCurrentUser();
-        List<Page> pages = pageRepository.findByUserIdOrderByUpdatedAtDesc(user.getId());
+        List<Highlight> allHighlights = highlightRepository.findAllByUserIdWithPageAndTags(user.getId());
+
+        // Group highlights by page ID while preserving updatedAt DESC and createdAt ASC order
+        Map<Long, List<Highlight>> highlightsByPage = new LinkedHashMap<>();
+        for (Highlight h : allHighlights) {
+            highlightsByPage.computeIfAbsent(h.getPage().getId(), k -> new ArrayList<>()).add(h);
+        }
 
         String q = query != null ? query.trim().toLowerCase() : "";
         String normalizedTag = tag != null ? normalizeTag(tag) : "";
 
         List<PageSummaryResponse> results = new ArrayList<>();
 
-        for (Page page : pages) {
-            List<Highlight> items = highlightRepository.findByPageIdOrderByCreatedAtAsc(page.getId());
-            if (items.isEmpty()) continue;
+        for (List<Highlight> items : highlightsByPage.values()) {
+            Page page = items.get(0).getPage();
 
             List<String> pageTags = items.stream()
                     .flatMap(h -> h.getTags().stream().map(Tag::getName))
@@ -248,7 +256,6 @@ public class HighlightService {
 
         return results;
     }
-
     @Transactional
     public void deletePage(Long pageId) {
         User user = getCurrentUser();
