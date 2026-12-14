@@ -14,6 +14,29 @@ if (chrome.sidePanel?.setPanelBehavior) {
     .setPanelBehavior({ openPanelOnActionClick: true })
     .catch((err) => console.error("Failed to set side panel behavior:", err));
 }
+if (!chrome.sidePanel && typeof browser !== "undefined") {
+  if (browser.sidebarAction?.toggle) {
+    // Firefox Desktop: toggle the docked sidebar synchronously
+    browser.action.onClicked.addListener(() => {
+      browser.sidebarAction.toggle();
+    });
+  } else {
+    // Firefox for Android: no sidebar API, so attach the popup dynamically
+    const enableMobilePopup = () => {
+      browser.action.setPopup({ popup: "sidepanel.html" }).catch(() => {});
+    };
+
+    enableMobilePopup();
+    browser.runtime.onInstalled.addListener(enableMobilePopup);
+    browser.runtime.onStartup.addListener(enableMobilePopup);
+
+    // Fallback if tapped right after cold start before onStartup finishes
+    browser.action.onClicked.addListener(() => {
+      enableMobilePopup();
+      browser.action.openPopup().catch(() => {});
+    });
+  }
+}
 
 async function syncContextMenu() {
   if (!chrome.contextMenus) return;
