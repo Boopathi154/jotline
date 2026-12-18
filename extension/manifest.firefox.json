@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JotLine",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Highlight text and jot notes on any webpage.",
   "browser_specific_settings": {
     "gecko": {
@@ -32,22 +32,22 @@
     "scripts": ["api.js", "background.js"]
   },
   "action": {
-  "default_title": "JotLine",
-  "default_icon": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  }
-},
-"sidebar_action": {
-  "default_title": "JotLine",
-  "default_panel": "sidepanel.html",
-  "default_icon": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  }
-},
+    "default_title": "JotLine",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "sidebar_action": {
+    "default_title": "JotLine",
+    "default_panel": "sidepanel.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
