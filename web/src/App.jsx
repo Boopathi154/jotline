@@ -214,6 +214,10 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [authMode, setAuthMode] = useState("login"); // "login" | "forgot" | "reset"
+  const [resetCode, setResetCode] = useState("");
+  const [newResetPassword, setNewResetPassword] = useState("");
 
   const [highlights, setHighlights] = useState([]);
   const [pages, setPages] = useState([]);
@@ -270,7 +274,7 @@ export default function App() {
     setConfirmPageDelete(false);
   }, [selectedPageKey]);
 
-  async function handleAuth(mode) {
+    async function handleAuth(mode) {
     if (!email.trim() || !password) {
       setAuthError("Enter both email and password.");
       return;
@@ -282,6 +286,7 @@ export default function App() {
 
     setAuthBusy(true);
     setAuthError("");
+    setAuthNotice(""); // <-- add this line
     try {
       const data =
         mode === "register"
@@ -295,6 +300,63 @@ export default function App() {
       setAuthBusy(false);
     }
   }
+
+    async function handleRequestResetCode(e) {
+    if (e) e.preventDefault();
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setAuthError("Enter a valid email address.");
+      return;
+    }
+
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      await JotLineAPI.forgotPassword(trimmed);
+      setAuthMode("reset");
+      setAuthNotice("If an account exists for that email, a 6-digit code has been sent. Check your inbox and Spam folder.");
+    } catch (err) {
+      setAuthError(err.message || "Could not send reset code.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleConfirmReset(e) {
+    e.preventDefault();
+    const trimmed = email.trim();
+    const code = resetCode.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setAuthError("Enter a valid email address.");
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setAuthError("Enter the 6-digit code from your email.");
+      return;
+    }
+    if (newResetPassword.length < 6) {
+      setAuthError("New password must be at least 6 characters.");
+      return;
+    }
+
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      await JotLineAPI.resetPassword(trimmed, code, newResetPassword);
+      setResetCode("");
+      setNewResetPassword("");
+      setPassword("");
+      setAuthMode("login");
+      setAuthNotice("Password updated. You can now sign in with your new password.");
+    } catch (err) {
+      setAuthError(err.message || "Could not reset password.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
 
   function handleSignOut() {
     clearStoredAuth();
@@ -622,66 +684,235 @@ export default function App() {
             <div className="auth-card">
               <div className="auth-brand">
                 <h2>
-                  Cloud <span>Library</span>
+                  {authMode === "login" ? (
+                    <>Cloud <span>Library</span></>
+                  ) : (
+                    <>Reset <span>Password</span></>
+                  )}
                 </h2>
-                <p>Sign in to view, search, and edit your synced highlights.</p>
+                <p>
+                  {authMode === "login"
+                    ? "Sign in to view, search, and edit your synced highlights."
+                    : authMode === "forgot"
+                      ? "Enter your account email to receive a 6-digit reset code."
+                      : "Enter the 6-digit code from your email and choose a new password."}
+                </p>
               </div>
 
               {authError && <div className="banner is-error">{authError}</div>}
-
-              <form
-                className="auth-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleAuth("login");
-                }}
-              >
-                <div className="field">
-                  <label htmlFor="email">Email</label>
-                  <input
-                    id="email"
-                    type="email"
-                    className="input"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
-                  />
+              {authNotice && (
+                <div
+                  className="banner"
+                  style={{
+                    borderColor: "rgba(102, 187, 106, 0.45)",
+                    color: "#81c784",
+                    background: "rgba(102, 187, 106, 0.1)"
+                  }}
+                >
+                  {authNotice}
                 </div>
+              )}
 
-                <div className="field">
-                  <label htmlFor="password">Password</label>
-                  <input
-                    id="password"
-                    type="password"
-                    className="input"
-                    placeholder="At least 6 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                  />
-                </div>
+              {authMode === "login" && (
+                <form
+                  className="auth-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleAuth("login");
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="email">Email</label>
+                    <input
+                      id="email"
+                      type="email"
+                      className="input"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </div>
 
-                <div className="btn-row">
+                  <div className="field">
+                    <label htmlFor="password">Password</label>
+                    <input
+                      id="password"
+                      type="password"
+                      className="input"
+                      placeholder="At least 6 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                    />
+                  </div>
+
+                  <div className="btn-row">
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      style={{ flex: 1 }}
+                      disabled={authBusy}
+                    >
+                      {authBusy ? "Please wait..." : "Sign In"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ flex: 1 }}
+                      disabled={authBusy}
+                      onClick={() => handleAuth("register")}
+                    >
+                      Sign Up
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="clear-link"
+                      onClick={() => {
+                        setAuthError("");
+                        setAuthNotice("");
+                        setAuthMode("forgot");
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {authMode === "forgot" && (
+                <form className="auth-form" onSubmit={handleRequestResetCode}>
+                  <div className="field">
+                    <label htmlFor="reset-email">Account Email</label>
+                    <input
+                      id="reset-email"
+                      type="email"
+                      className="input"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </div>
+
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    style={{ flex: 1 }}
                     disabled={authBusy}
                   >
-                    {authBusy ? "Please wait..." : "Sign In"}
+                    {authBusy ? "Sending code..." : "Send 6-digit code"}
                   </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ flex: 1 }}
-                    disabled={authBusy}
-                    onClick={() => handleAuth("register")}
-                  >
-                    Sign Up
-                  </button>
-                </div>
-              </form>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                    <button
+                      type="button"
+                      className="clear-link"
+                      onClick={() => {
+                        setAuthError("");
+                        setAuthNotice("");
+                        setAuthMode("reset");
+                      }}
+                    >
+                      Already have a code?
+                    </button>
+                    <button
+                      type="button"
+                      className="clear-link"
+                      onClick={() => {
+                        setAuthError("");
+                        setAuthNotice("");
+                        setAuthMode("login");
+                      }}
+                    >
+                      Back to Sign In
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {authMode === "reset" && (
+                <form className="auth-form" onSubmit={handleConfirmReset}>
+                  <div className="field">
+                    <label htmlFor="reset-email-verify">Account Email</label>
+                    <input
+                      id="reset-email-verify"
+                      type="email"
+                      className="input"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="reset-code">6-Digit Code</label>
+                    <input
+                      id="reset-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      className="input"
+                      style={{ letterSpacing: "4px", textAlign: "center", fontWeight: 600 }}
+                      placeholder="000000"
+                      value={resetCode}
+                      onChange={(e) =>
+                        setResetCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      autoComplete="one-time-code"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="reset-new-password">New Password</label>
+                    <input
+                      id="reset-new-password"
+                      type="password"
+                      className="input"
+                      placeholder="At least 6 characters"
+                      value={newResetPassword}
+                      onChange={(e) => setNewResetPassword(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                  </div>
+
+                  <div className="btn-row">
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      style={{ flex: 1 }}
+                      disabled={authBusy}
+                    >
+                      {authBusy ? "Updating..." : "Reset Password"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={authBusy}
+                      onClick={handleRequestResetCode}
+                    >
+                      Resend
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="clear-link"
+                      onClick={() => {
+                        setAuthError("");
+                        setAuthNotice("");
+                        setAuthMode("login");
+                      }}
+                    >
+                      Back to Sign In
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <p className="auth-footnote">
                 Account is optional—the extension works completely offline out of
@@ -689,6 +920,7 @@ export default function App() {
                 the server wakes up.
               </p>
             </div>
+
           </section>
 
           <section className="features-section" id="features">

@@ -86,7 +86,21 @@ export const JotLineAPI = {
     setStoredAuth(data);
     return data;
   },
+    async forgotPassword(email) {
+    return apiRequest("/auth/forgot-password", {
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify({ email })
+    });
+  },
 
+  async resetPassword(email, code, newPassword) {
+    return apiRequest("/auth/reset-password", {
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify({ email, code, newPassword })
+    });
+  },
   async getHighlights() {
     return apiRequest("/highlights");
   },

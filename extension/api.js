@@ -110,6 +110,25 @@ globalThis.JotLineAPI = {
     return data;
   },
 
+    async forgotPassword(email, requestOpts = {}) {
+    return apiRequest("/auth/forgot-password", {
+      ...requestOpts,
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify({ email })
+    });
+  },
+
+  async resetPassword(email, code, newPassword, requestOpts = {}) {
+    return apiRequest("/auth/reset-password", {
+      ...requestOpts,
+      method: "POST",
+      skipAuth: true,
+      body: JSON.stringify({ email, code, newPassword })
+    });
+  },
+
+
   async me(requestOpts = {}) {
     return apiRequest("/auth/me", requestOpts);
   },

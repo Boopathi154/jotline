@@ -177,6 +177,35 @@
       justify-content: space-between;
       gap: 8px;
     }
+        .auth-link-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 1px;
+    }
+    .auth-link-btn {
+      background: transparent;
+      border: none;
+      color: #90caf9;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .auth-link-btn:hover { text-decoration: underline; }
+    .auth-link-btn.is-muted { color: #9e9eb0; }
+    .auth-hint {
+      font-size: 11px;
+      color: #9e9eb0;
+      line-height: 1.35;
+    }
+    .auth-otp-input {
+      letter-spacing: 4px;
+      font-weight: 600;
+      text-align: center;
+    }
+
     .palette-left {
       display: flex;
       align-items: center;
@@ -842,16 +871,43 @@
       <div class="auth-section">
         <div class="auth-title">Cloud Sync</div>
 
-        <div id="auth-signed-out">
-          <div style="display:flex;flex-direction:column;gap:6px;">
+                <div id="auth-signed-out">
+          <div id="auth-login-view" style="display:flex;flex-direction:column;gap:6px;">
             <input type="email" class="auth-input" id="auth-email" placeholder="Email" autocomplete="email" />
             <input type="password" class="auth-input" id="auth-password" placeholder="Password (min 6 chars)" autocomplete="current-password" />
             <div class="backup-row">
               <button class="btn-sm is-primary" id="login-btn">Sign In</button>
               <button class="btn-sm" id="register-btn">Sign Up</button>
             </div>
+            <div class="auth-link-row" style="justify-content:flex-end;">
+              <button type="button" class="auth-link-btn" id="forgot-password-btn">Forgot password?</button>
+            </div>
+          </div>
+
+          <div id="auth-reset-view" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+            <input type="email" class="auth-input" id="reset-email" placeholder="Account email" autocomplete="email" />
+
+            <div id="reset-step-request" style="display:flex;flex-direction:column;gap:6px;">
+              <button type="button" class="btn-sm is-primary" id="send-code-btn">Send 6-digit code</button>
+            </div>
+
+            <div id="reset-step-verify" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+              <div class="auth-hint">Check your inbox (and Spam folder) for the 6-digit code.</div>
+              <input type="text" class="auth-input auth-otp-input" id="reset-code" placeholder="000000" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+              <input type="password" class="auth-input" id="reset-new-password" placeholder="New password (min 6 chars)" autocomplete="new-password" />
+              <div class="backup-row">
+                <button type="button" class="btn-sm is-primary" id="confirm-reset-btn">Reset Password</button>
+                <button type="button" class="btn-sm" id="resend-code-btn">Resend</button>
+              </div>
+            </div>
+
+            <div class="auth-link-row">
+              <button type="button" class="auth-link-btn" id="have-code-btn">Already have a code?</button>
+              <button type="button" class="auth-link-btn is-muted" id="reset-back-btn">Back to Sign In</button>
+            </div>
           </div>
         </div>
+
 
         <div id="auth-signed-in" class="hidden">
           <div style="display:flex;flex-direction:column;gap:6px;">

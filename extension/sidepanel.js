@@ -34,6 +34,19 @@ const authUserEmailEl = document.getElementById("auth-user-email");
 const syncNowBtn = document.getElementById("sync-now-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const authStatusEl = document.getElementById("auth-status");
+const authLoginView = document.getElementById("auth-login-view");
+const authResetView = document.getElementById("auth-reset-view");
+const forgotPasswordBtn = document.getElementById("forgot-password-btn");
+const resetEmailInput = document.getElementById("reset-email");
+const resetStepRequest = document.getElementById("reset-step-request");
+const sendCodeBtn = document.getElementById("send-code-btn");
+const resetStepVerify = document.getElementById("reset-step-verify");
+const resetCodeInput = document.getElementById("reset-code");
+const resetNewPasswordInput = document.getElementById("reset-new-password");
+const confirmResetBtn = document.getElementById("confirm-reset-btn");
+const resendCodeBtn = document.getElementById("resend-code-btn");
+const haveCodeBtn = document.getElementById("have-code-btn");
+const resetBackBtn = document.getElementById("reset-back-btn");
 
 const tabPageBtn = document.getElementById("tab-page");
 const tabAllBtn = document.getElementById("tab-all");
@@ -395,6 +408,7 @@ function showAuthStatus(message, isError = false, persist = false, isInfo = fals
 function renderAuthUI() {
   const signedIn = Boolean(currentAuth?.token);
   authSignedOutEl.classList.toggle("hidden", signedIn);
+    if (signedIn) showLoginView();
   authSignedInEl.classList.toggle("hidden", !signedIn);
 
   cloudPill.classList.remove("is-online", "is-offline");
@@ -631,6 +645,163 @@ registerBtn.addEventListener("click", () => handleAuthSubmit("register"));
 authPasswordInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") handleAuthSubmit("login");
 });
+function showLoginView() {
+  authResetView.classList.add("hidden");
+  authLoginView.classList.remove("hidden");
+  resetStepRequest.classList.remove("hidden");
+  resetStepVerify.classList.add("hidden");
+  haveCodeBtn.classList.remove("hidden");
+}
+
+function showResetView(step = "request") {
+  authLoginView.classList.add("hidden");
+  authResetView.classList.remove("hidden");
+  const isVerify = step === "verify";
+  resetStepRequest.classList.toggle("hidden", isVerify);
+  resetStepVerify.classList.toggle("hidden", !isVerify);
+  haveCodeBtn.classList.toggle("hidden", isVerify);
+}
+
+function isValidEmail(val) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+}
+
+forgotPasswordBtn.addEventListener("click", () => {
+  resetEmailInput.value = authEmailInput.value.trim();
+  resetCodeInput.value = "";
+  resetNewPasswordInput.value = "";
+  authStatusEl.classList.add("hidden");
+  showResetView("request");
+  resetEmailInput.focus();
+});
+
+haveCodeBtn.addEventListener("click", () => {
+  showResetView("verify");
+  if (!resetEmailInput.value.trim()) {
+    resetEmailInput.focus();
+  } else {
+    resetCodeInput.focus();
+  }
+});
+
+resetBackBtn.addEventListener("click", () => {
+  if (resetEmailInput.value.trim()) {
+    authEmailInput.value = resetEmailInput.value.trim();
+  }
+  authStatusEl.classList.add("hidden");
+  showLoginView();
+  authEmailInput.focus();
+});
+
+resetCodeInput.addEventListener("input", () => {
+  resetCodeInput.value = resetCodeInput.value.replace(/\D/g, "").slice(0, 6);
+});
+
+async function handleSendResetCode() {
+  const email = resetEmailInput.value.trim();
+  if (!isValidEmail(email)) {
+    showAuthStatus("Enter a valid email address.", true);
+    resetEmailInput.focus();
+    return;
+  }
+
+  sendCodeBtn.disabled = true;
+  resendCodeBtn.disabled = true;
+  showAuthStatus("Sending reset code...", false, true);
+
+  const onServerWaking = () => {
+    showAuthStatus(
+      "Server is waking up — please wait up to a minute...",
+      false,
+      true,
+      true
+    );
+  };
+
+  try {
+    await JotLineAPI.forgotPassword(email, { onSlow: onServerWaking });
+    showResetView("verify");
+    showAuthStatus("Code sent if an account exists. Check your inbox or Spam.", false, true);
+    resetCodeInput.focus();
+  } catch (err) {
+    const msg =
+      err.message === "Failed to fetch"
+        ? "Cannot reach backend server."
+        : err.message || "Could not send reset code.";
+    showAuthStatus(msg, true, true);
+  } finally {
+    sendCodeBtn.disabled = false;
+    resendCodeBtn.disabled = false;
+  }
+}
+
+async function handleConfirmPasswordReset() {
+  const email = resetEmailInput.value.trim();
+  const code = resetCodeInput.value.trim();
+  const newPassword = resetNewPasswordInput.value;
+
+  if (!isValidEmail(email)) {
+    showAuthStatus("Enter a valid email address.", true);
+    resetEmailInput.focus();
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    showAuthStatus("Enter the 6-digit reset code.", true);
+    resetCodeInput.focus();
+    return;
+  }
+  if (newPassword.length < 6) {
+    showAuthStatus("New password must be at least 6 characters.", true);
+    resetNewPasswordInput.focus();
+    return;
+  }
+
+  confirmResetBtn.disabled = true;
+  resendCodeBtn.disabled = true;
+  showAuthStatus("Updating password...", false, true);
+
+  const onServerWaking = () => {
+    showAuthStatus(
+      "Server is waking up — please wait up to a minute...",
+      false,
+      true,
+      true
+    );
+  };
+
+  try {
+    await JotLineAPI.resetPassword(email, code, newPassword, { onSlow: onServerWaking });
+    authEmailInput.value = email;
+    authPasswordInput.value = "";
+    resetCodeInput.value = "";
+    resetNewPasswordInput.value = "";
+    showLoginView();
+    showAuthStatus("Password updated. Sign in with your new password.", false, true);
+    authPasswordInput.focus();
+  } catch (err) {
+    const msg =
+      err.message === "Failed to fetch"
+        ? "Cannot reach backend server."
+        : err.message || "Could not reset password.";
+    showAuthStatus(msg, true, true);
+  } finally {
+    confirmResetBtn.disabled = false;
+    resendCodeBtn.disabled = false;
+  }
+}
+
+sendCodeBtn.addEventListener("click", handleSendResetCode);
+resendCodeBtn.addEventListener("click", handleSendResetCode);
+confirmResetBtn.addEventListener("click", handleConfirmPasswordReset);
+resetEmailInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && resetStepVerify.classList.contains("hidden")) {
+    handleSendResetCode();
+  }
+});
+resetNewPasswordInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") handleConfirmPasswordReset();
+});
+
 
 syncNowBtn.addEventListener("click", () => syncWithCloud({ uploadLocal: true, silent: false }));
 
