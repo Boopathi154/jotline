@@ -2,6 +2,10 @@ const PALETTE_KEY = "__jl_palette__";
 const PAGES_META_KEY = "__jl_pages_meta__";
 const CONTEXT_MENU_KEY = "__jl_context_menu__";
 const AUTH_STORAGE_KEY = "jotline_auth";
+const ALTQ_INHERIT_KEY = "__jl_altq_inherit__";
+const ALTQ_COUNT_KEY = "__jl_altq_count__";
+const LAST_TAGS_KEY = "__jl_last_tags__";
+
 const DEFAULT_PALETTE = ["#fdd835", "#66bb6a", "#42a5f5"];
 
 const LEGACY_HEX = {
@@ -53,12 +57,23 @@ const colorInputs = [
 
 const pageSearchInput = document.getElementById("page-search");
 const styleFilterSelect = document.getElementById("style-filter");
-const tagFilterSelect = document.getElementById("tag-filter");
 const colorFilterDotsEl = document.getElementById("color-filter-dots");
 const clearFiltersBtn = document.getElementById("clear-filters-btn");
 
 const allSearchInput = document.getElementById("all-search");
-const allTagFilterSelect = document.getElementById("all-tag-filter");
+
+const altqInheritToggle = document.getElementById("altq-inherit-toggle");
+const altqCountRow = document.getElementById("altq-count-row");
+const altqCountInput = document.getElementById("altq-count-input");
+
+const tagFilterComboEl = document.getElementById("tag-filter-combo");
+const allTagFilterComboEl = document.getElementById("all-tag-filter-combo");
+
+const noteEditorModal = document.getElementById("note-editor-modal");
+const noteModalQuote = document.getElementById("note-modal-quote");
+const noteModalTextarea = document.getElementById("note-modal-textarea");
+const noteModalStatus = document.getElementById("note-modal-status");
+const noteModalCloseBtn = document.getElementById("note-modal-close");
 
 let activeView = "page"; // "page" | "all"
 let palette = [...DEFAULT_PALETTE];
@@ -95,6 +110,11 @@ function normalizeTag(raw) {
     .replace(/[^a-z0-9_-]/g, "");
 }
 
+function clampInheritCount(val) {
+  const n = parseInt(val, 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 20) : 1;
+}
+
 function getPageKey(rawUrl) {
   try {
     const url = new URL(rawUrl);
@@ -122,6 +142,222 @@ function isPageFilterActive() {
   );
 }
 
+// --- Searchable tag dropdowns ---
+function createSearchableTagDropdown(container, onChange) {
+  container.innerHTML = "";
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "tag-combo-trigger";
+
+  const labelEl = document.createElement("span");
+  labelEl.className = "tag-combo-label";
+  labelEl.textContent = "All tags (0)";
+
+  const arrowEl = document.createElement("span");
+  arrowEl.className = "tag-combo-arrow";
+  arrowEl.textContent = "▾";
+
+  trigger.append(labelEl, arrowEl);
+
+  const menu = document.createElement("div");
+  menu.className = "tag-combo-menu hidden";
+
+  const searchInput = document.createElement("input");
+  searchInput.type = "text";
+  searchInput.className = "tag-combo-search";
+  searchInput.placeholder = "Type to filter tags...";
+  searchInput.autocomplete = "off";
+
+  const listWrap = document.createElement("div");
+  listWrap.className = "tag-combo-list";
+
+  menu.append(searchInput, listWrap);
+  container.append(trigger, menu);
+
+  let allTags = [];
+  let selectedValue = "all";
+  let visibleOptions = [];
+  let highlightedIdx = -1;
+
+  function updateLabel() {
+    labelEl.textContent =
+      selectedValue === "all" ? `All tags (${allTags.length})` : `#${selectedValue}`;
+  }
+
+  function close() {
+    menu.classList.add("hidden");
+    trigger.classList.remove("is-open");
+  }
+
+  function selectOption(val) {
+    selectedValue = val;
+    updateLabel();
+    close();
+    onChange(val);
+  }
+
+  function renderOptions() {
+    const q = searchInput.value.trim().replace(/^#+/, "").toLowerCase();
+    visibleOptions = [];
+
+    if (!q || "all tags".includes(q)) {
+      visibleOptions.push({ value: "all", label: `All tags (${allTags.length})` });
+    }
+    allTags.forEach((tag) => {
+      if (!q || tag.toLowerCase().includes(q)) {
+        visibleOptions.push({ value: tag, label: `#${tag}` });
+      }
+    });
+
+    listWrap.innerHTML = "";
+    highlightedIdx = visibleOptions.length ? 0 : -1;
+
+    if (!visibleOptions.length) {
+      const empty = document.createElement("div");
+      empty.className = "tag-combo-empty";
+      empty.textContent = "No matching tags";
+      listWrap.appendChild(empty);
+      return;
+    }
+
+    visibleOptions.forEach((opt, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tag-combo-option";
+      if (opt.value === selectedValue) btn.classList.add("is-selected");
+      if (idx === highlightedIdx) btn.classList.add("is-highlighted");
+      btn.textContent = opt.label;
+      btn.addEventListener("click", () => selectOption(opt.value));
+      listWrap.appendChild(btn);
+    });
+  }
+
+  function updateHighlight(nextIdx) {
+    const btns = listWrap.querySelectorAll(".tag-combo-option");
+    if (!btns.length) return;
+    highlightedIdx = (nextIdx + btns.length) % btns.length;
+    btns.forEach((b, i) => b.classList.toggle("is-highlighted", i === highlightedIdx));
+    btns[highlightedIdx]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function open() {
+    searchInput.value = "";
+    renderOptions();
+    menu.classList.remove("hidden");
+    trigger.classList.add("is-open");
+    searchInput.focus();
+  }
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (menu.classList.contains("hidden")) open();
+    else close();
+  });
+
+  menu.addEventListener("click", (e) => e.stopPropagation());
+  searchInput.addEventListener("input", renderOptions);
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      trigger.focus();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      updateHighlight(highlightedIdx + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      updateHighlight(highlightedIdx - 1);
+    } else if (e.key === "Enter" && highlightedIdx >= 0 && visibleOptions[highlightedIdx]) {
+      e.preventDefault();
+      selectOption(visibleOptions[highlightedIdx].value);
+    }
+  });
+
+  document.addEventListener("click", close);
+
+  return {
+    setOptions(tags, value) {
+      allTags = tags;
+      selectedValue = value;
+      updateLabel();
+      if (!menu.classList.contains("hidden")) renderOptions();
+    },
+    setValue(value) {
+      selectedValue = value;
+      updateLabel();
+    },
+    close
+  };
+}
+
+const pageTagDropdown = createSearchableTagDropdown(tagFilterComboEl, (val) => {
+  filterTag = val;
+  renderPageList();
+});
+
+const allTagDropdown = createSearchableTagDropdown(allTagFilterComboEl, (val) => {
+  allTagFilter = val;
+  renderAllPagesList();
+});
+
+// --- Full-panel note editor modal ---
+let activeModalState = null;
+let activeModalSaveTimer = null;
+
+function autoSizeNoteTextarea(el) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(Math.max(el.scrollHeight, 44), 120)}px`;
+}
+
+function openNoteModal(item, cardInput, cardStatus) {
+  activeModalState = { id: item.id, cardInput, cardStatus };
+  noteModalQuote.textContent = item.text;
+  noteModalQuote.style.borderLeftColor = normalizeHex(item.color);
+  noteModalTextarea.value = cardInput.value;
+  noteModalStatus.textContent = "";
+  noteEditorModal.classList.remove("hidden");
+  noteModalTextarea.focus();
+  noteModalTextarea.setSelectionRange(
+    noteModalTextarea.value.length,
+    noteModalTextarea.value.length
+  );
+}
+
+function closeNoteModal() {
+  if (activeModalSaveTimer && activeModalState) {
+    clearTimeout(activeModalSaveTimer);
+    activeModalSaveTimer = null;
+    updateNote(activeModalState.id, noteModalTextarea.value, activeModalState.cardStatus);
+  }
+  activeModalState = null;
+  noteEditorModal.classList.add("hidden");
+}
+
+noteModalTextarea.addEventListener("input", () => {
+  if (!activeModalState) return;
+  const val = noteModalTextarea.value;
+  activeModalState.cardInput.value = val;
+  autoSizeNoteTextarea(activeModalState.cardInput);
+  noteModalStatus.textContent = "Saving...";
+  clearTimeout(activeModalSaveTimer);
+  const { id, cardStatus } = activeModalState;
+  activeModalSaveTimer = setTimeout(() => {
+    activeModalSaveTimer = null;
+    updateNote(id, val, noteModalStatus);
+    if (cardStatus) cardStatus.textContent = "";
+  }, 350);
+});
+
+noteModalTextarea.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeNoteModal();
+  }
+});
+
+noteModalCloseBtn.addEventListener("click", closeNoteModal);
+
 // --- 1. Settings drawer, Cloud Auth, and Sync ---
 function toggleSettingsDrawer(forceOpen) {
   const shouldOpen =
@@ -129,6 +365,9 @@ function toggleSettingsDrawer(forceOpen) {
   settingsBox.classList.toggle("hidden", !shouldOpen);
   settingsBtn.classList.toggle("active", shouldOpen);
   settingsBtn.setAttribute("aria-expanded", String(shouldOpen));
+  if (shouldOpen && !cloudOnline) {
+    JotLineAPI.wakeServer();
+  }
 }
 
 settingsBtn.addEventListener("click", () => toggleSettingsDrawer());
@@ -140,10 +379,11 @@ cloudPill.addEventListener("click", () => {
 });
 
 let authStatusTimer = null;
-function showAuthStatus(message, isError = false, persist = false) {
+function showAuthStatus(message, isError = false, persist = false, isInfo = false) {
   clearTimeout(authStatusTimer);
   authStatusEl.textContent = message;
   authStatusEl.classList.toggle("is-error", isError);
+  authStatusEl.classList.toggle("is-info", isInfo && !isError);
   authStatusEl.classList.remove("hidden");
   if (!persist) {
     authStatusTimer = setTimeout(() => {
@@ -195,10 +435,23 @@ async function syncWithCloud({ uploadLocal = true, silent = false } = {}) {
   syncNowBtn.disabled = true;
   syncNowBtn.textContent = "Syncing...";
 
+  const onServerWaking = () => {
+    cloudPillLabel.textContent = "Waking...";
+    syncNowBtn.textContent = "Waking server...";
+    if (!silent) {
+      showAuthStatus(
+        "Server is waking up — please wait up to a minute...",
+        false,
+        true,
+        true
+      );
+    }
+  };
+
   try {
     const [cloudHighlights, cloudPages] = await Promise.all([
-      JotLineAPI.getHighlights(),
-      JotLineAPI.getPages()
+      JotLineAPI.getHighlights({}, { onSlow: onServerWaking }),
+      JotLineAPI.getPages({}, { onSlow: onServerWaking })
     ]);
 
     cloudOnline = true;
@@ -290,7 +543,7 @@ async function syncWithCloud({ uploadLocal = true, silent = false } = {}) {
     isSyncingStorage = false;
 
     if (activeTab?.id) {
-      chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => { });
+      chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
     }
     if (activeView === "all") {
       await refreshAllPages();
@@ -343,11 +596,20 @@ async function handleAuthSubmit(mode) {
   registerBtn.disabled = true;
   showAuthStatus(mode === "register" ? "Creating account..." : "Signing in...", false, true);
 
+  const onServerWaking = () => {
+    showAuthStatus(
+      "Server is waking up — please wait up to a minute...",
+      false,
+      true,
+      true
+    );
+  };
+
   try {
     currentAuth =
       mode === "register"
-        ? await JotLineAPI.register(email, password)
-        : await JotLineAPI.login(email, password);
+        ? await JotLineAPI.register(email, password, { onSlow: onServerWaking })
+        : await JotLineAPI.login(email, password, { onSlow: onServerWaking });
     cloudOnline = true;
     authPasswordInput.value = "";
     renderAuthUI();
@@ -388,7 +650,7 @@ async function initAuth() {
   }
 }
 
-// --- 2. Palette, context menu, and JSON backup ---
+// --- 2. Palette, context menu, Alt+Q tag inheritance, and JSON backup ---
 let backupStatusTimer = null;
 function showBackupStatus(message, isError = false) {
   clearTimeout(backupStatusTimer);
@@ -401,7 +663,12 @@ function showBackupStatus(message, isError = false) {
 }
 
 async function loadSettings() {
-  const data = await chrome.storage.local.get([PALETTE_KEY, CONTEXT_MENU_KEY]);
+  const data = await chrome.storage.local.get([
+    PALETTE_KEY,
+    CONTEXT_MENU_KEY,
+    ALTQ_INHERIT_KEY,
+    ALTQ_COUNT_KEY
+  ]);
   if (Array.isArray(data[PALETTE_KEY]) && data[PALETTE_KEY].length === 3) {
     palette = data[PALETTE_KEY].map(normalizeHex);
   } else {
@@ -411,6 +678,11 @@ async function loadSettings() {
     input.value = palette[idx];
   });
   contextMenuToggle.checked = data[CONTEXT_MENU_KEY] !== false;
+
+  const inheritEnabled = Boolean(data[ALTQ_INHERIT_KEY]);
+  altqInheritToggle.checked = inheritEnabled;
+  altqCountRow.classList.toggle("hidden", !inheritEnabled);
+  altqCountInput.value = String(clampInheritCount(data[ALTQ_COUNT_KEY]));
 }
 
 let paletteSaveTimer = null;
@@ -438,6 +710,18 @@ contextMenuToggle.addEventListener("change", () => {
   chrome.storage.local.set({ [CONTEXT_MENU_KEY]: contextMenuToggle.checked });
 });
 
+altqInheritToggle.addEventListener("change", () => {
+  const enabled = altqInheritToggle.checked;
+  altqCountRow.classList.toggle("hidden", !enabled);
+  chrome.storage.local.set({ [ALTQ_INHERIT_KEY]: enabled });
+});
+
+altqCountInput.addEventListener("change", () => {
+  const count = clampInheritCount(altqCountInput.value);
+  altqCountInput.value = String(count);
+  chrome.storage.local.set({ [ALTQ_COUNT_KEY]: count });
+});
+
 exportJsonBtn.addEventListener("click", async () => {
   const allData = await chrome.storage.local.get(null);
   // Never export JWT auth credentials into a JSON backup
@@ -445,7 +729,7 @@ exportJsonBtn.addEventListener("click", async () => {
 
   const payload = {
     app: "JotLine",
-    version: "0.5.0",
+    version: "0.6.0",
     exportedAt: new Date().toISOString(),
     data: allData
   };
@@ -534,12 +818,18 @@ importFileInput.addEventListener("change", async () => {
     if (typeof incoming[CONTEXT_MENU_KEY] === "boolean") {
       toWrite[CONTEXT_MENU_KEY] = incoming[CONTEXT_MENU_KEY];
     }
+    if (typeof incoming[ALTQ_INHERIT_KEY] === "boolean") {
+      toWrite[ALTQ_INHERIT_KEY] = incoming[ALTQ_INHERIT_KEY];
+    }
+    if (incoming[ALTQ_COUNT_KEY] !== undefined) {
+      toWrite[ALTQ_COUNT_KEY] = clampInheritCount(incoming[ALTQ_COUNT_KEY]);
+    }
 
     if (Object.keys(toWrite).length > 0) {
       await chrome.storage.local.set(toWrite);
       await loadSettings();
       if (activeTab?.id) {
-        chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => { });
+        chrome.tabs.sendMessage(activeTab.id, { type: "RESCAN_HIGHLIGHTS" }).catch(() => {});
       }
       if (activeView === "all") {
         refreshAllPages();
@@ -563,6 +853,7 @@ importFileInput.addEventListener("change", async () => {
 
 // --- 3. View switching ---
 function setActiveView(view) {
+  closeNoteModal();
   activeView = view;
   tabPageBtn.classList.toggle("active", view === "page");
   tabAllBtn.classList.toggle("active", view === "all");
@@ -612,12 +903,14 @@ async function refreshPagePanel() {
   const nextPageKey = tab?.url ? getPageKey(tab.url) : null;
 
   if (nextPageKey !== activePageKey) {
+    closeNoteModal();
     pageSearch = "";
     filterStyle = "all";
     filterTag = "all";
     filterColor = "all";
     pageSearchInput.value = "";
     styleFilterSelect.value = "all";
+    pageTagDropdown.setValue("all");
   }
   activePageKey = nextPageKey;
 
@@ -629,6 +922,7 @@ async function refreshPagePanel() {
       countEl.textContent = "0 items";
       rescanBtn.disabled = true;
       copyMdBtn.disabled = true;
+      pageTagDropdown.setOptions([], "all");
       renderColorFilterDots();
       renderEmpty("Highlights only work on regular webpages.");
     }
@@ -661,18 +955,7 @@ function syncPageTagDropdown() {
     filterTag = "all";
   }
 
-  tagFilterSelect.textContent = "";
-  const defaultOpt = document.createElement("option");
-  defaultOpt.value = "all";
-  defaultOpt.textContent = `All tags (${tags.length})`;
-  tagFilterSelect.appendChild(defaultOpt);
-  tags.forEach((tag) => {
-    const opt = document.createElement("option");
-    opt.value = tag;
-    opt.textContent = `#${tag}`;
-    tagFilterSelect.appendChild(opt);
-  });
-  tagFilterSelect.value = filterTag;
+  pageTagDropdown.setOptions(tags, filterTag);
 }
 
 function renderColorFilterDots() {
@@ -795,7 +1078,7 @@ function renderPageList() {
       if (!activeTab?.id) return;
       chrome.tabs
         .sendMessage(activeTab.id, { type: "SCROLL_TO_HIGHLIGHT", id: item.id })
-        .catch(() => { });
+        .catch(() => {});
     });
 
     const tagsBox = document.createElement("div");
@@ -807,18 +1090,31 @@ function renderPageList() {
     noteInput.placeholder = "Jot a note...";
     noteInput.value = item.note || "";
 
+    const noteFooter = document.createElement("div");
+    noteFooter.className = "note-footer";
+
     const status = document.createElement("div");
     status.className = "note-status";
 
+    const expandBtn = document.createElement("button");
+    expandBtn.type = "button";
+    expandBtn.className = "note-expand-btn";
+    expandBtn.textContent = "Expand";
+    expandBtn.addEventListener("click", () => openNoteModal(item, noteInput, status));
+
+    noteFooter.append(expandBtn, status);
+
     let saveTimer = null;
     noteInput.addEventListener("input", () => {
+      autoSizeNoteTextarea(noteInput);
       status.textContent = "Saving...";
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => updateNote(item.id, noteInput.value, status), 350);
     });
 
-    card.append(meta, quote, tagsBox, noteInput, status);
+    card.append(meta, quote, tagsBox, noteInput, noteFooter);
     listEl.appendChild(card);
+    autoSizeNoteTextarea(noteInput);
   });
 }
 
@@ -836,7 +1132,7 @@ function renderTagChips(container, item) {
     label.title = `Filter by #${tag}`;
     label.addEventListener("click", () => {
       filterTag = filterTag === tag ? "all" : tag;
-      tagFilterSelect.value = filterTag;
+      pageTagDropdown.setValue(filterTag);
       renderPageList();
     });
 
@@ -909,7 +1205,9 @@ async function addTagsToItem(id, newTags, container) {
 
   currentItems = updated;
   ignorePageStorageChange = true;
-  await chrome.storage.local.set({ [activePageKey]: updated });
+  const storagePatch = { [activePageKey]: updated };
+  if (updatedItem) storagePatch[LAST_TAGS_KEY] = updatedItem.tags;
+  await chrome.storage.local.set(storagePatch);
 
   syncPageTagDropdown();
   if (updatedItem) {
@@ -933,7 +1231,9 @@ async function removeTagFromItem(id, tagToRemove, container) {
 
   currentItems = updated;
   ignorePageStorageChange = true;
-  await chrome.storage.local.set({ [activePageKey]: updated });
+  const storagePatch = { [activePageKey]: updated };
+  if (updatedItem) storagePatch[LAST_TAGS_KEY] = updatedItem.tags;
+  await chrome.storage.local.set(storagePatch);
 
   syncPageTagDropdown();
   if (filterTag !== "all") {
@@ -958,16 +1258,20 @@ async function updateNote(id, noteText, statusEl) {
   ignorePageStorageChange = true;
   await chrome.storage.local.set({ [activePageKey]: updated });
 
-  if (currentAuth?.token) {
-    const synced = await syncPatchToCloud(id, { note: noteText });
-    statusEl.textContent = synced ? "Saved · Synced" : "Saved locally";
-  } else {
-    statusEl.textContent = "Saved";
-  }
+  if (statusEl) {
+    if (currentAuth?.token) {
+      const synced = await syncPatchToCloud(id, { note: noteText });
+      statusEl.textContent = synced ? "Saved · Synced" : "Saved locally";
+    } else {
+      statusEl.textContent = "Saved";
+    }
 
-  setTimeout(() => {
-    if (statusEl.textContent.startsWith("Saved")) statusEl.textContent = "";
-  }, 1400);
+    setTimeout(() => {
+      if (statusEl.textContent.startsWith("Saved")) statusEl.textContent = "";
+    }, 1400);
+  } else if (currentAuth?.token) {
+    await syncPatchToCloud(id, { note: noteText });
+  }
 }
 
 async function deleteItem(id) {
@@ -990,7 +1294,7 @@ async function deleteItem(id) {
   if (activeTab?.id) {
     chrome.tabs
       .sendMessage(activeTab.id, { type: "UNWRAP_HIGHLIGHT", id })
-      .catch(() => { });
+      .catch(() => {});
   }
 
   syncPageTagDropdown();
@@ -1015,7 +1319,7 @@ function focusCardInPanel(id) {
     filterColor = "all";
     pageSearchInput.value = "";
     styleFilterSelect.value = "all";
-    tagFilterSelect.value = "all";
+    pageTagDropdown.setValue("all");
     renderColorFilterDots();
     renderPageList();
   }
@@ -1039,11 +1343,6 @@ styleFilterSelect.addEventListener("change", () => {
   renderPageList();
 });
 
-tagFilterSelect.addEventListener("change", () => {
-  filterTag = tagFilterSelect.value;
-  renderPageList();
-});
-
 clearFiltersBtn.addEventListener("click", () => {
   pageSearch = "";
   filterStyle = "all";
@@ -1051,7 +1350,7 @@ clearFiltersBtn.addEventListener("click", () => {
   filterColor = "all";
   pageSearchInput.value = "";
   styleFilterSelect.value = "all";
-  tagFilterSelect.value = "all";
+  pageTagDropdown.setValue("all");
   renderColorFilterDots();
   renderPageList();
 });
@@ -1160,19 +1459,7 @@ async function refreshAllPages() {
     allTagFilter = "all";
   }
 
-  allTagFilterSelect.textContent = "";
-  const defaultOpt = document.createElement("option");
-  defaultOpt.value = "all";
-  defaultOpt.textContent = `All tags (${sortedTags.length})`;
-  allTagFilterSelect.appendChild(defaultOpt);
-  sortedTags.forEach((tag) => {
-    const opt = document.createElement("option");
-    opt.value = tag;
-    opt.textContent = `#${tag}`;
-    allTagFilterSelect.appendChild(opt);
-  });
-  allTagFilterSelect.value = allTagFilter;
-
+  allTagDropdown.setOptions(sortedTags, allTagFilter);
   renderAllPagesList();
 }
 
@@ -1198,7 +1485,7 @@ async function clearEntirePage(pageKey) {
   const tabs = await chrome.tabs.query({ currentWindow: true });
   tabs.forEach((t) => {
     if (t.url && getPageKey(t.url) === pageKey) {
-      chrome.tabs.sendMessage(t.id, { type: "UNWRAP_ALL_HIGHLIGHTS" }).catch(() => { });
+      chrome.tabs.sendMessage(t.id, { type: "UNWRAP_ALL_HIGHLIGHTS" }).catch(() => {});
     }
   });
 
@@ -1333,7 +1620,7 @@ function renderAllPagesList() {
       chip.style.cursor = "pointer";
       chip.addEventListener("click", () => {
         allTagFilter = allTagFilter === tag ? "all" : tag;
-        allTagFilterSelect.value = allTagFilter;
+        allTagDropdown.setValue(allTagFilter);
         renderAllPagesList();
       });
       badges.appendChild(chip);
@@ -1347,11 +1634,6 @@ function renderAllPagesList() {
 
 allSearchInput.addEventListener("input", () => {
   allSearch = allSearchInput.value;
-  renderAllPagesList();
-});
-
-allTagFilterSelect.addEventListener("change", () => {
-  allTagFilter = allTagFilterSelect.value;
   renderAllPagesList();
 });
 
@@ -1381,6 +1663,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
   if (changes[CONTEXT_MENU_KEY]) {
     contextMenuToggle.checked = changes[CONTEXT_MENU_KEY].newValue !== false;
+  }
+
+  if (changes[ALTQ_INHERIT_KEY] !== undefined) {
+    const enabled = Boolean(changes[ALTQ_INHERIT_KEY].newValue);
+    altqInheritToggle.checked = enabled;
+    altqCountRow.classList.toggle("hidden", !enabled);
+  }
+
+  if (changes[ALTQ_COUNT_KEY] !== undefined) {
+    altqCountInput.value = String(clampInheritCount(changes[ALTQ_COUNT_KEY].newValue));
   }
 
   if (isSyncingStorage) return;

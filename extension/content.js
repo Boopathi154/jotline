@@ -3,6 +3,10 @@
   const PALETTE_KEY = "__jl_palette__";
   const LAST_COLOR_KEY = "__jl_last_color__";
   const PAGES_META_KEY = "__jl_pages_meta__";
+  const ALTQ_INHERIT_KEY = "__jl_altq_inherit__";
+  const ALTQ_COUNT_KEY = "__jl_altq_count__";
+  const LAST_TAGS_KEY = "__jl_last_tags__";
+
 
   const DEFAULT_PALETTE = ["#fdd835", "#66bb6a", "#42a5f5"];
   const LEGACY_HEX = {
@@ -17,6 +21,15 @@
   let palette = [...DEFAULT_PALETTE];
   let currentStyle = "highlight";
   let lastColor = DEFAULT_PALETTE[0];
+    let altQInheritEnabled = false;
+  let altQInheritCount = 1;
+  let lastTags = [];
+
+  function clampInheritCount(val) {
+    const n = parseInt(val, 10);
+    return Number.isFinite(n) && n >= 1 ? Math.min(n, 20) : 1;
+  }
+
 
   let toolbarMode = "create";
   let activeRange = null;
@@ -137,9 +150,16 @@
     }
   }
 
-  async function loadPreferences() {
+    async function loadPreferences() {
     if (!isContextValid()) return;
-    const data = await chrome.storage.local.get([MODE_KEY, PALETTE_KEY, LAST_COLOR_KEY]);
+    const data = await chrome.storage.local.get([
+      MODE_KEY,
+      PALETTE_KEY,
+      LAST_COLOR_KEY,
+      ALTQ_INHERIT_KEY,
+      ALTQ_COUNT_KEY,
+      LAST_TAGS_KEY
+    ]);
     if (Array.isArray(data[PALETTE_KEY]) && data[PALETTE_KEY].length === 3) {
       palette = data[PALETTE_KEY].map(normalizeHex);
     }
@@ -151,6 +171,9 @@
     } else {
       lastColor = palette[0];
     }
+    altQInheritEnabled = Boolean(data[ALTQ_INHERIT_KEY]);
+    altQInheritCount = clampInheritCount(data[ALTQ_COUNT_KEY]);
+    lastTags = Array.isArray(data[LAST_TAGS_KEY]) ? data[LAST_TAGS_KEY] : [];
     renderSwatches();
     updateModeButton();
   }
@@ -292,6 +315,30 @@
         background: #fdd835;
         color: #18181b;
       }
+            .note-expand-btn {
+        background: rgba(255, 255, 255, 0.08);
+        color: #d4d4d8;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 5px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .note-expand-btn:hover {
+        background: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+      }
+      .toolbar.is-note-expanded .note-drawer {
+        width: min(520px, calc(100vw - 32px));
+      }
+      .toolbar.is-note-expanded .note-input {
+        min-height: 240px;
+        max-height: min(60vh, 460px);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
       .hidden { display: none; }
 
       @media (pointer: coarse) {
@@ -316,6 +363,14 @@
           font-size: 15px;
           min-height: 70px;
         }
+                .toolbar.is-note-expanded .note-drawer {
+          width: min(92vw, 460px);
+        }
+        .toolbar.is-note-expanded .note-input {
+          min-height: 38vh;
+          max-height: 55vh;
+        }
+
         .note-hint { display: none; }
         .note-cancel-btn,
         .note-save-btn {
@@ -337,6 +392,7 @@
         <textarea class="note-input" id="note-input" rows="3" placeholder="Jot a note..."></textarea>
         <div class="note-actions">
           <span class="note-hint">Ctrl+Enter to save</span>
+          <button class="note-expand-btn" id="note-expand-btn" title="Expand note box">Expand</button>
           <button class="note-cancel-btn" id="note-cancel-btn">Cancel</button>
           <button class="note-save-btn" id="note-save-btn">Save</button>
         </div>
@@ -354,6 +410,8 @@
   const noteInput = shadow.getElementById("note-input");
   const noteSaveBtn = shadow.getElementById("note-save-btn");
   const noteCancelBtn = shadow.getElementById("note-cancel-btn");
+  const noteExpandBtn = shadow.getElementById("note-expand-btn");
+  let isNoteExpanded = false;
 
   function ensureToolbarMounted() {
     const root = document.body || document.documentElement;
@@ -430,10 +488,21 @@
     toolbar.style.top = `${clampedY}px`;
   }
 
+    function setNoteExpanded(expanded) {
+    isNoteExpanded = expanded;
+    toolbar.classList.toggle("is-note-expanded", expanded);
+    noteExpandBtn.textContent = expanded ? "Shrink" : "Expand";
+    noteExpandBtn.title = expanded ? "Shrink note box" : "Expand note box";
+    if (!expanded) noteInput.style.height = "";
+    clampToolbarDesktop();
+  }
+
   function closeNoteDrawer() {
+    setNoteExpanded(false);
     noteDrawer.classList.add("hidden");
     noteBtn.classList.remove("active");
   }
+
 
   function openNoteDrawer(initialText = "") {
     noteInput.value = initialText;
@@ -477,8 +546,12 @@
   noteSaveBtn.addEventListener("mousedown", (e) => e.preventDefault());
   noteSaveBtn.addEventListener("click", saveInlineNote);
 
-  noteCancelBtn.addEventListener("mousedown", (e) => e.preventDefault());
   noteCancelBtn.addEventListener("click", closeNoteDrawer);
+  noteExpandBtn.addEventListener("mousedown", (e) => e.preventDefault());
+  noteExpandBtn.addEventListener("click", () => {
+    setNoteExpanded(!isNoteExpanded);
+    noteInput.focus();
+  });
 
   noteInput.addEventListener("keydown", (e) => {
     e.stopPropagation();
@@ -726,7 +799,7 @@
   }
 
   // --- 4. Create, update, restore, and delete highlights ---
-  async function createHighlight(rawColor, { keepOpenForNote = false } = {}) {
+    async function createHighlight(rawColor, { keepOpenForNote = false, inheritTags = false } = {}) {
     if (!activeRange) return false;
     const anchor = extractAnchor(activeRange);
     if (!anchor || !anchor.text.trim()) return false;
@@ -754,16 +827,30 @@
     }
 
     const list = await loadHighlights(pageKey);
+    let initialTags = [];
+    if (inheritTags && altQInheritEnabled) {
+      const prevItem = list.length ? list[list.length - 1] : null;
+      const sourceTags = prevItem
+        ? (Array.isArray(prevItem.tags) ? prevItem.tags : [])
+        : lastTags;
+      initialTags = sourceTags.slice(0, altQInheritCount);
+    }
+
     list.push({
       id,
       color: hex,
       style,
       note: "",
-      tags: [],
+      tags: initialTags,
       ...anchor,
       createdAt: Date.now()
     });
     await saveHighlights(list, pageKey);
+
+    if (initialTags.length && isContextValid()) {
+      lastTags = [...initialTags];
+      chrome.storage.local.set({ [LAST_TAGS_KEY]: lastTags });
+    }
 
     if (!keepOpenForNote) {
       window.getSelection().removeAllRanges();
@@ -784,7 +871,7 @@
         color: hex,
         style,
         note: "",
-        tags: []
+        tags: initialTags
       }
     });
 
@@ -957,10 +1044,21 @@
     if (changes[LAST_COLOR_KEY]?.newValue) {
       lastColor = normalizeHex(changes[LAST_COLOR_KEY].newValue);
     }
+        if (changes[ALTQ_INHERIT_KEY] !== undefined) {
+      altQInheritEnabled = Boolean(changes[ALTQ_INHERIT_KEY].newValue);
+    }
+    if (changes[ALTQ_COUNT_KEY] !== undefined) {
+      altQInheritCount = clampInheritCount(changes[ALTQ_COUNT_KEY].newValue);
+    }
+    if (Array.isArray(changes[LAST_TAGS_KEY]?.newValue)) {
+      lastTags = changes[LAST_TAGS_KEY].newValue;
+    }
+
     const key = getPageKey();
     if (changes[key]?.newValue) {
       syncNoteIndicators(changes[key].newValue);
     }
+    
   });
 
   // --- 6. Page interaction listeners ---
@@ -1028,7 +1126,8 @@
       e.stopPropagation();
       activeRange = sel.getRangeAt(0).cloneRange();
       activeHighlightId = null;
-      createHighlight(lastColor);
+      createHighlight(lastColor, { inheritTags: true });
+
     },
     true
   );

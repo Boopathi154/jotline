@@ -1,5 +1,7 @@
 const JOTLINE_API_BASE = "https://jotline-backend.onrender.com/api";
 const JOTLINE_AUTH_KEY = "jotline_auth";
+const DEFAULT_TIMEOUT_MS = 75000;
+const SLOW_SERVER_DELAY_MS = 3500;
 
 async function getAuth() {
   const data = await chrome.storage.local.get(JOTLINE_AUTH_KEY);
@@ -15,22 +17,47 @@ async function clearAuth() {
 }
 
 async function apiRequest(path, options = {}) {
+  const {
+    skipAuth = false,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    onSlow = null,
+    headers: customHeaders = {},
+    ...fetchOptions
+  } = options;
+
   const auth = await getAuth();
   const headers = {
     "Content-Type": "application/json",
-    ...(options.headers || {})
+    ...customHeaders
   };
 
-  if (auth?.token && !options.skipAuth) {
+  if (auth?.token && !skipAuth) {
     headers["Authorization"] = `Bearer ${auth.token}`;
   }
 
-  const res = await fetch(`${JOTLINE_API_BASE}${path}`, {
-    ...options,
-    headers
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const slowTimer =
+    typeof onSlow === "function" ? setTimeout(() => onSlow(), SLOW_SERVER_DELAY_MS) : null;
 
-  if (res.status === 401 && !options.skipAuth) {
+  let res;
+  try {
+    res = await fetch(`${JOTLINE_API_BASE}${path}`, {
+      ...fetchOptions,
+      headers,
+      signal: controller.signal
+    });
+  } catch (err) {
+    if (err.name === "AbortError") {
+      throw new Error("Server took too long to wake up. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+    if (slowTimer) clearTimeout(slowTimer);
+  }
+
+  if (res.status === 401 && !skipAuth) {
     await clearAuth();
     throw new Error("Session expired. Please sign in again.");
   }
@@ -57,8 +84,13 @@ globalThis.JotLineAPI = {
   getAuth,
   clearAuth,
 
-  async register(email, password) {
+  wakeServer() {
+    fetch(`${JOTLINE_API_BASE}/health`, { method: "GET" }).catch(() => {});
+  },
+
+  async register(email, password, requestOpts = {}) {
     const data = await apiRequest("/auth/register", {
+      ...requestOpts,
       method: "POST",
       skipAuth: true,
       body: JSON.stringify({ email, password })
@@ -67,8 +99,9 @@ globalThis.JotLineAPI = {
     return data;
   },
 
-  async login(email, password) {
+  async login(email, password, requestOpts = {}) {
     const data = await apiRequest("/auth/login", {
+      ...requestOpts,
       method: "POST",
       skipAuth: true,
       body: JSON.stringify({ email, password })
@@ -77,8 +110,8 @@ globalThis.JotLineAPI = {
     return data;
   },
 
-  async me() {
-    return apiRequest("/auth/me");
+  async me(requestOpts = {}) {
+    return apiRequest("/auth/me", requestOpts);
   },
 
   async createHighlight(payload) {
@@ -88,7 +121,7 @@ globalThis.JotLineAPI = {
     });
   },
 
-  async getHighlights(params = {}) {
+  async getHighlights(params = {}, requestOpts = {}) {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
       if (val !== undefined && val !== null && String(val).trim() !== "") {
@@ -96,7 +129,7 @@ globalThis.JotLineAPI = {
       }
     });
     const query = qs.toString();
-    return apiRequest(`/highlights${query ? `?${query}` : ""}`);
+    return apiRequest(`/highlights${query ? `?${query}` : ""}`, requestOpts);
   },
 
   async updateHighlight(id, patch) {
@@ -112,7 +145,7 @@ globalThis.JotLineAPI = {
     });
   },
 
-  async getPages(params = {}) {
+  async getPages(params = {}, requestOpts = {}) {
     const qs = new URLSearchParams();
     Object.entries(params).forEach(([key, val]) => {
       if (val !== undefined && val !== null && String(val).trim() !== "") {
@@ -120,7 +153,7 @@ globalThis.JotLineAPI = {
       }
     });
     const query = qs.toString();
-    return apiRequest(`/pages${query ? `?${query}` : ""}`);
+    return apiRequest(`/pages${query ? `?${query}` : ""}`, requestOpts);
   },
 
   async deletePage(pageId) {
