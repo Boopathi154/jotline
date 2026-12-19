@@ -1016,6 +1016,7 @@ export default function App() {
               <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
                 Firefox Add-ons
               </a>
+              <a href="/privacy.html">Privacy</a>
             </div>
           </div>
         </footer>

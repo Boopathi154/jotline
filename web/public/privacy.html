@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — JotLine</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --border: #262b36;
+        --text: #e6e8ee;
+        --muted: #9aa3b2;
+        --accent: #fdd835;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 36px 20px 64px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 32px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--text);
+        text-decoration: none;
+        letter-spacing: -0.02em;
+      }
+
+      .brand span {
+        color: var(--accent);
+      }
+
+      .back-link {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.9rem;
+      }
+
+      .back-link:hover {
+        color: var(--text);
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 28px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 1.75rem;
+        letter-spacing: -0.02em;
+      }
+
+      .updated {
+        margin: 0 0 24px;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 1.12rem;
+        color: var(--text);
+      }
+
+      p,
+      li {
+        color: #cfd5e1;
+        font-size: 0.96rem;
+      }
+
+      ul {
+        padding-left: 20px;
+        margin: 8px 0 14px;
+      }
+
+      li {
+        margin-bottom: 6px;
+      }
+
+      a {
+        color: var(--accent);
+      }
+
+      code {
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.88em;
+      }
+
+      footer {
+        margin-top: 28px;
+        text-align: center;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="topbar">
+        <a class="brand" href="/">Jot<span>Line</span></a>
+        <a class="back-link" href="/">&larr; Back to JotLine</a>
+      </header>
+
+      <main class="card">
+        <h1>Privacy Policy</h1>
+        <p class="updated">Last updated: December 2026</p>
+
+        <p>
+          JotLine is a local-first web highlighter and note-taking extension for
+          Chrome, Edge, Firefox, and Firefox for Android, accompanied by an
+          optional cloud sync dashboard at
+          <a href="https://jotline-app.netlify.app">jotline-app.netlify.app</a>.
+          This policy explains what data JotLine handles, how it is stored, and
+          how you can delete it.
+        </p>
+
+        <h2>1. Local-First by Default</h2>
+        <p>
+          You can use JotLine without creating an account. When you are signed
+          out, all highlights, notes, tags, page URLs, page titles, and display
+          preferences stay exclusively in your browser's local storage. Nothing
+          is sent to JotLine servers.
+        </p>
+
+        <h2>2. Optional Cloud Sync Data</h2>
+        <p>
+          If you choose to create an account and sign in, JotLine transmits and
+          stores only the data required to sync your library across devices:
+        </p>
+        <ul>
+          <li>
+            <strong>Account credentials:</strong> Your email address and a
+            securely hashed password (plain-text passwords are never stored).
+          </li>
+          <li>
+            <strong>Saved reading data:</strong> The text you explicitly
+            highlight, short surrounding text snippets (prefix/suffix) used to
+            re-anchor highlights on reload, your notes, tags, highlight colours
+            and styles, and the URL, title, and favicon URL of pages where you
+            save highlights.
+          </li>
+        </ul>
+        <p>
+          JotLine only accesses page content to apply and restore your
+          highlights. It does not track your general browsing history or send
+          content from pages where you have not saved highlights.
+        </p>
+
+        <h2>3. How Data Is Used &amp; Third-Party Services</h2>
+        <ul>
+          <li>
+            Your data is used solely to provide highlighting, note management,
+            cloud sync, and password recovery.
+          </li>
+          <li>
+            <strong>No ads, tracking, or data sales:</strong> JotLine does not
+            sell, rent, or share user data with advertisers, data brokers, or
+            third-party analytics providers.
+          </li>
+          <li>
+            <strong>Infrastructure &amp; email delivery:</strong> Cloud sync
+            data is stored on JotLine's hosted backend and managed database. If
+            you request a password reset, your email address is sent to our
+            transactional email provider (Brevo) solely to deliver a 6-digit
+            verification code that expires in 15 minutes.
+          </li>
+        </ul>
+
+        <h2>4. Data Control &amp; Deletion</h2>
+        <ul>
+          <li>
+            <strong>Local data:</strong> You can delete individual highlights or
+            pages in the extension, export/import your library as JSON, or clear
+            all local data by removing the extension from your browser.
+          </li>
+          <li>
+            <strong>Synced items:</strong> You can edit or delete any synced
+            highlight or page directly from the extension or the web dashboard.
+          </li>
+          <li>
+            <strong>Full account deletion &amp; support:</strong> To request
+            complete deletion of your account and all synced data—or for general
+            support—email
+            <a href="mailto:boopuapps+jotline-support@gmail.com"
+              >boopuapps+jotline-support@gmail.com</a
+            >
+            from your registered email address.
+          </li>
+        </ul>
+
+        <h2>5. Changes to This Policy</h2>
+        <p>
+          If this policy changes in a material way, the updated version will be
+          published on this page with a revised "Last updated" date.
+        </p>
+      </main>
+
+      <footer>JotLine · Web highlighter &amp; notes</footer>
+    </div>
+  </body>
+</html>
