@@ -10,6 +10,21 @@ JotLine is a local-first, full-stack web highlighting and note-taking platform c
 - **Firefox Add-ons (Desktop & Android):** [Install for Firefox](https://addons.mozilla.org/firefox/addon/jotline/)
 - **Privacy Policy:** [https://jotline-app.netlify.app/privacy.html](https://jotline-app.netlify.app/privacy.html)
 
+## Screenshots
+
+| Inline Highlights & Popup | Side Panel & Expandable Notes |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/7136aa4c-7afa-47d1-b436-0d472dedb429" alt="Inline highlights and note popup" width="100%" /> | <img src="https://github.com/user-attachments/assets/0f1251f6-d490-4731-a85b-94101f88215d" alt="Side panel notes view" width="100%" /> |
+
+| All Pages & Tag Filtering | Web Landing Page |
+| :---: | :---: |
+| <img src="https://github.com/user-attachments/assets/3f9264a6-107c-43a6-88cb-51e87a1824d3" alt="All pages and tag filtering" width="100%" /> | <img src="https://github.com/user-attachments/assets/a6ef236c-1963-41a5-ad68-be8241a93f8a" alt="JotLine web landing page" width="100%" /> |
+
+<p align="center">
+  <strong>Cloud Sync Web Dashboard</strong><br /><br />
+  <img src="https://github.com/user-attachments/assets/ae0116d4-24ef-4762-a30b-038a681c1b89" alt="JotLine cloud sync web dashboard" width="100%" />
+</p>
+
 ## Key Features
 
 - **Local-First by Default:** Works completely offline right in the browser with no account required; optional Cloud Sync keeps highlights synced across desktop browsers, Firefox for Android, and the web dashboard.
