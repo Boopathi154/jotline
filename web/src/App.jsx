@@ -274,7 +274,7 @@ export default function App() {
     setConfirmPageDelete(false);
   }, [selectedPageKey]);
 
-    async function handleAuth(mode) {
+  async function handleAuth(mode) {
     if (!email.trim() || !password) {
       setAuthError("Enter both email and password.");
       return;
@@ -286,7 +286,7 @@ export default function App() {
 
     setAuthBusy(true);
     setAuthError("");
-    setAuthNotice(""); // <-- add this line
+    setAuthNotice("");
     try {
       const data =
         mode === "register"
@@ -301,7 +301,7 @@ export default function App() {
     }
   }
 
-    async function handleRequestResetCode(e) {
+  async function handleRequestResetCode(e) {
     if (e) e.preventDefault();
     const trimmed = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -356,7 +356,6 @@ export default function App() {
       setAuthBusy(false);
     }
   }
-
 
   function handleSignOut() {
     clearStoredAuth();
@@ -601,8 +600,9 @@ export default function App() {
     setTimeout(() => setCopiedLabel("Copy Markdown"), 1400);
   }
 
+  const CHROME_STORE_URL = "https://chromewebstore.google.com/detail/mphigamiggapobanbobhibanlkabcmog";
+  const EDGE_ADDONS_URL = "https://microsoftedge.microsoft.com/addons/detail/jotline/kfdjekckcpbaodbcpjcidfihbcfckhnm";
   const FIREFOX_ADDON_URL = "https://addons.mozilla.org/addon/jotline/";
-  const GITHUB_REPO_URL = "https://github.com/Boopathi154/jotline";
 
   if (!auth?.token) {
     return (
@@ -614,11 +614,14 @@ export default function App() {
             </span>
             <nav className="landing-nav-links">
               <a href="#features">Features</a>
-              <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
-                Firefox &amp; Android
+              <a href={CHROME_STORE_URL} target="_blank" rel="noreferrer">
+                Chrome
               </a>
-              <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
-                GitHub
+              <a href={EDGE_ADDONS_URL} target="_blank" rel="noreferrer">
+                Edge
+              </a>
+              <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
+                Firefox
               </a>
             </nav>
           </div>
@@ -628,7 +631,7 @@ export default function App() {
           <section className="hero-grid">
             <div className="hero-copy">
               <span className="hero-badge">
-                Free &amp; Open Source · Chrome, Firefox &amp; Android
+                Free &amp; Local-First · Chrome, Edge, Firefox &amp; Android
               </span>
 
               <h1 className="hero-title">
@@ -644,19 +647,27 @@ export default function App() {
               <div className="hero-cta-row">
                 <a
                   className="btn btn-primary"
+                  href={CHROME_STORE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Chrome Web Store
+                </a>
+                <a
+                  className="btn"
+                  href={EDGE_ADDONS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Edge Add-ons
+                </a>
+                <a
+                  className="btn"
                   href={FIREFOX_ADDON_URL}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Install for Firefox &amp; Android
-                </a>
-                <a
-                  className="btn"
-                  href={GITHUB_REPO_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Chrome &amp; Source on GitHub
+                  Firefox &amp; Android
                 </a>
               </div>
 
@@ -920,7 +931,6 @@ export default function App() {
                 the server wakes up.
               </p>
             </div>
-
           </section>
 
           <section className="features-section" id="features">
@@ -953,7 +963,7 @@ export default function App() {
                 <span className="feature-accent" style={{ background: "#42a5f5" }} />
                 <h3>Desktop &amp; Android</h3>
                 <p>
-                  Works on Chrome, Firefox desktop, and Firefox for Android with
+                  Works on Chrome, Edge, Firefox desktop, and Firefox for Android with
                   a bottom-docked touch toolbar that stays clear of Android&apos;s
                   Copy/Share menu.
                 </p>
@@ -994,21 +1004,17 @@ export default function App() {
         <footer className="landing-footer">
           <div className="landing-footer-inner">
             <span>
-              <strong>JotLine</strong> · Open-source web highlighter &amp; notes
+              <strong>JotLine</strong> · Web highlighter &amp; notes
             </span>
             <div className="landing-footer-links">
+              <a href={CHROME_STORE_URL} target="_blank" rel="noreferrer">
+                Chrome Web Store
+              </a>
+              <a href={EDGE_ADDONS_URL} target="_blank" rel="noreferrer">
+                Edge Add-ons
+              </a>
               <a href={FIREFOX_ADDON_URL} target="_blank" rel="noreferrer">
                 Firefox Add-ons
-              </a>
-              <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
-                GitHub
-              </a>
-              <a
-                href={`${GITHUB_REPO_URL}#readme`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Chrome Install Guide
               </a>
             </div>
           </div>

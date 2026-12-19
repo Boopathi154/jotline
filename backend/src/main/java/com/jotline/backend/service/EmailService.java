@@ -19,11 +19,15 @@ public class EmailService {
     private final String apiKey;
     private final String senderEmail;
     private final String senderName;
+    private final String replyToEmail;
+    private final String replyToName;
 
     public EmailService(
             @Value("${jotline.brevo.api-key:}") String apiKey,
-            @Value("${jotline.brevo.sender-email:boopuapps@gmail.com}") String senderEmail,
-            @Value("${jotline.brevo.sender-name:JotLine}") String senderName
+            @Value("${jotline.brevo.sender-email:boopuapps+jotline@gmail.com}") String senderEmail,
+            @Value("${jotline.brevo.sender-name:JotLine}") String senderName,
+            @Value("${jotline.brevo.reply-to-email:boopuapps+jotline-support@gmail.com}") String replyToEmail,
+            @Value("${jotline.brevo.reply-to-name:JotLine Support}") String replyToName
     ) {
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.brevo.com")
@@ -31,6 +35,8 @@ public class EmailService {
         this.apiKey = apiKey;
         this.senderEmail = senderEmail;
         this.senderName = senderName;
+        this.replyToEmail = replyToEmail;
+        this.replyToName = replyToName;
     }
 
     public void sendPasswordResetOtp(String recipientEmail, String otp) {
@@ -58,6 +64,7 @@ public class EmailService {
 
         Map<String, Object> payload = Map.of(
                 "sender", Map.of("name", senderName, "email", senderEmail),
+                "replyTo", Map.of("name", replyToName, "email", replyToEmail),
                 "to", List.of(Map.of("email", recipientEmail)),
                 "subject", "Your JotLine password reset code",
                 "textContent", textBody,
