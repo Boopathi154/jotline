@@ -1,6 +1,7 @@
 # Privacy Policy for JotLine
 
-**Last updated:** December 18, 2026
+**Last updated:** December 19, 2026  
+**Web version:** [https://jotline-app.netlify.app/privacy.html](https://jotline-app.netlify.app/privacy.html)
 
 JotLine is a local-first web highlighting and note-taking extension with optional cloud sync. This policy explains what data JotLine handles and how it is used.
 
@@ -24,8 +25,7 @@ If you choose to create an account and sign in to sync your highlights across de
 ## 4. Data Control & Deletion
 - You can export your highlights anytime as Markdown or JSON.
 - You can delete individual highlights or entire pages directly from the extension or web dashboard, which removes them from the cloud database.
-- - To request complete deletion of your account and all synced data—or for general support—email **boopurezero@gmail.com** from your registered email address.
-
+- To request complete deletion of your account and all synced data—or for general support—email **boopuapps+jotline-support@gmail.com** from your registered email address.
 
 ## 5. Changes to This Policy
 If this policy is updated, the revised version will be posted in this file with an updated date.
