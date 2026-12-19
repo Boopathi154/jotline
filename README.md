@@ -1,41 +1,49 @@
 # JotLine
 
-JotLine is a full-stack web highlighting and note-syncing platform combining a cross-browser Manifest V3 extension (Chrome desktop and Firefox desktop/Android), a React web dashboard, and a Spring Boot REST API backed by a cloud MySQL database.
+JotLine is a local-first, full-stack web highlighting and note-taking platform combining a cross-browser Manifest V3 extension (Chrome, Edge, Firefox Desktop, and Firefox for Android), a React web dashboard, and a Spring Boot REST API backed by TiDB Cloud (MySQL).
 
-## Live Deployment
+## Live Links
 
 - **Web Dashboard:** [https://jotline-app.netlify.app](https://jotline-app.netlify.app)
-- **Backend API:** [https://jotline-backend.onrender.com/api](https://jotline-backend.onrender.com/api)
+- **Chrome Web Store:** [Install for Chrome](https://chromewebstore.google.com/detail/jotline/mphigamiggapobanbobhibanlkabcmog)
+- **Microsoft Edge Add-ons:** [Install for Edge](https://microsoftedge.microsoft.com/addons/detail/kfdjekckcpbaodbcpjcidfihbcfckhnm)
+- **Firefox Add-ons (Desktop & Android):** [Install for Firefox](https://addons.mozilla.org/firefox/addon/jotline/)
+- **Privacy Policy:** [https://jotline-app.netlify.app/privacy.html](https://jotline-app.netlify.app/privacy.html)
 
-## Features
+## Key Features
 
-- **Inline Web Highlighting & Underlining:** Highlight or underline text directly on webpages with customizable 3-colour palettes, inline notes, and tags.
-- **Cross-Browser & Cross-Device Sync:** Sync highlights automatically between the browser extension (desktop Chrome, desktop Firefox, and Firefox for Android with touch-selection support) and the React web dashboard via JWT-authenticated REST APIs.
-- **Smart DOM Anchoring & Restoration:** Uses prefix/suffix context matching and a `MutationObserver` to re-apply highlights reliably on dynamic pages and SPAs.
-- **Library Management & Export:** Search and filter by page, style, colour, or tag; copy filtered highlights as Markdown; export/import local JSON backups.
+- **Local-First by Default:** Works completely offline right in the browser with no account required; optional Cloud Sync keeps highlights synced across desktop browsers, Firefox for Android, and the web dashboard.
+- **Inline Highlighting & Underlining:** Highlight or underline text in 3 customisable colours via the floating toolbar or `Alt+Q`, with optional `Alt+Q` tag inheritance (auto-applies the first *N* tags from your previous highlight).
+- **Expandable Note Editors:** Attach inline notes directly to highlights with a resizable webpage popup, or open the full-panel note editor in the side panel for longer notes.
+- **Searchable Tags & Library Filters:** Filter highlights across *This Page* or *All Pages* by page, colour, style, or type-to-search tag dropdowns with keyboard navigation.
+- **Smart DOM Anchoring:** Uses surrounding prefix/suffix context matching and a `MutationObserver` to reliably restore highlights on dynamic webpages and SPAs.
+- **Export, Backup & Account Recovery:** One-click Markdown copy, local JSON import/export backups, and 6-digit email OTP password recovery for Cloud Sync accounts.
 
 ## Architecture
 
 ```text
-[Browser Extension (Chrome / Firefox MV3)] ──┐
-                                             ├──▶ [Spring Boot REST API (Render)] ──▶ [TiDB Cloud (MySQL)]
-[React Web Dashboard (Netlify)] ─────────────┘
+[Browser Extension (Chrome / Edge / Firefox MV3)] ──┐
+                                                    ├──▶ [Spring Boot REST API (Render)] ──▶ [TiDB Cloud (MySQL)]
+[React Web Dashboard (Netlify)] ────────────────────┘                │
+                                                                     ▼
+                                                          [Brevo Transactional API]
+                                                           (Password Reset OTPs)
 ```
 
-- **`extension/`**: Shared Manifest V3 extension codebase (`content.js`, `background.js`, `sidepanel.html/js`, `api.js`, `highlight.css`) with dedicated Chrome (`manifest.json`) and Firefox/Android (`manifest.firefox.json`) manifests.
-- **`web/`**: React + Vite web dashboard for searching, reviewing, and managing saved pages, highlights, notes, and tags from any device.
-- **`backend/`**: Java + Spring Boot REST API with JWT authentication, Spring Data JPA/Hibernate persistence, and origin-pattern CORS rules for web and extension origins (`chrome-extension://*`, `moz-extension://*`).
+- **`extension/`**: Shared Manifest V3 extension codebase (`content.js`, `background.js`, `sidepanel.html/js`, `api.js`, `highlight.css`) with dedicated Chromium (`manifest.json`) and Firefox/Android (`manifest.firefox.json`) manifests.
+- **`web/`**: React + Vite landing page and web dashboard for searching, editing, and managing synced pages, highlights, notes, and tags from any device, plus static `public/privacy.html`.
+- **`backend/`**: Java + Spring Boot REST API with JWT authentication, Spring Data JPA/Hibernate persistence, Brevo SMTP API integration for OTP password resets, and origin-pattern CORS rules (`chrome-extension://*`, `moz-extension://*`).
 
 ## Tech Stack
 
-- **Backend:** Java, Spring Boot, Spring Security (JWT), Spring Data JPA, Maven, Docker
-- **Frontend & Extension:** React, Vite, JavaScript, HTML/CSS, Manifest V3 WebExtensions
+- **Backend:** Java, Spring Boot, Spring Security (JWT), Spring Data JPA, Brevo API, Maven, Docker
+- **Frontend & Extension:** React, Vite, Vanilla JavaScript, HTML/CSS, Manifest V3 WebExtensions
 - **Database & Hosting:** TiDB Cloud (`ap-southeast-1`), Render, Netlify
 
 ## Local Setup
 
 ### 1. Backend (`backend/`)
-Configure your database and JWT credentials via environment variables (`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `JOTLINE_JWT_SECRET`) or a local `application-local.properties` file, then run:
+Configure your database, JWT, and optional Brevo email credentials via environment variables (`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `JOTLINE_JWT_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`) or a local `application-local.properties` file, then run:
 
 ```bash
 cd backend
@@ -53,15 +61,19 @@ npm run dev
 
 ### 3. Browser Extension (`extension/`)
 
-**Chrome (Desktop):**
-1. Open `chrome://extensions` and enable **Developer mode**.
+**Chrome / Edge (Desktop):**
+1. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` folder.
 
 **Firefox (Desktop & Android):**
 - `extension/` shares a single codebase and includes `manifest.firefox.json` (configured with `gecko` / `gecko_android` settings, popup UI fallback, and mobile touch selection).
-- To package for Firefox or Firefox for Android, copy `extension/`, replace `manifest.json` with `manifest.firefox.json`, and zip the contents for temporary loading (`about:debugging`) or AMO signing (`.xpi`).
+- To test or package for Firefox, copy `extension/`, replace `manifest.json` with `manifest.firefox.json`, and load via `about:debugging` or zip for AMO signing.
 
 ## Deployment Notes
 
-- Render's free web service spins down after ~15 minutes of inactivity, so the first request after an idle gap may take ~40–50 seconds to wake up.
-- Netlify builds from the `web` base directory, so commits that only modify `backend/` or `extension/` skip unnecessary frontend rebuilds.
+- Render's free web service spins down after ~15 minutes of inactivity; the extension pre-warms the server in the background when opening Settings and surfaces a clear wake-up status if a cold start takes ~40–50 seconds.
+- Netlify builds from the `web` base directory, skipping unnecessary frontend rebuilds on backend-only or extension-only commits.
+
+## Support
+
+For bug reports, feature requests, or account deletion inquiries, reach out at **boopuapps+jotline-support@gmail.com**.
