@@ -707,26 +707,34 @@
     }
   }
 
-  function syncNoteIndicators(list) {
+   function syncNoteIndicators(list) {
     isMutatingDom = true;
     try {
-      document.querySelectorAll("mark.jl-highlight[data-jl-has-note]").forEach((el) => {
-        el.removeAttribute("data-jl-has-note");
-        el.removeAttribute("title");
-      });
+      document
+        .querySelectorAll("mark.jl-highlight[data-jl-has-note], mark.jl-highlight[title]")
+        .forEach((el) => {
+          el.removeAttribute("data-jl-has-note");
+          el.removeAttribute("title");
+        });
 
       list.forEach((item) => {
         if (!item.note || !item.note.trim()) return;
         const marks = document.querySelectorAll(`mark.jl-highlight[data-jl-id="${item.id}"]`);
         if (!marks.length) return;
+
+        const tooltip = `Note: ${item.note.trim()}`;
+        marks.forEach((mark) => {
+          mark.title = tooltip;
+        });
+
         const lastMark = marks[marks.length - 1];
         lastMark.setAttribute("data-jl-has-note", "true");
-        lastMark.title = `Note: ${item.note.trim()}`;
       });
     } finally {
       isMutatingDom = false;
     }
   }
+
 
   function wrapRange(range, id, rawColor, style = "highlight") {
     const textNodes = getTextNodesInRange(range);

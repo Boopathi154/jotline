@@ -40,7 +40,7 @@ public class HighlightController {
     @PatchMapping("/{id}")
     public HighlightResponse update(
             @PathVariable String id,
-            @RequestBody UpdateHighlightRequest request
+            @Valid @RequestBody UpdateHighlightRequest request
     ) {
         return highlightService.updateHighlight(id, request);
     }
